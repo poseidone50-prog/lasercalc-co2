@@ -1,0 +1,17 @@
+{
+  "name": "LaserCalc CO2 — Gestionale Laser",
+  "short_name": "LaserCalc CO2",
+  "description": "Preventivi, Commesse, Magazzino Materiali, Clienti, Contratti e Resoconti per Laser CO2",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#1a1d21",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

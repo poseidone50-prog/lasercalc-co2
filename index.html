@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LaserCalc CO2 — Preventivi, Commesse, Magazzino, Clienti e Grafici</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <meta name="theme-color" content="#1a1d21">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="LaserCalc CO2">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ===================== LOGIN OVERLAY (stile Apollo Events) ===================== -->
+  <div id="login-screen" class="login-screen no-print hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-logo">
+        <img src="icon.svg" alt="LaserCalc CO2" width="76" height="76">
+      </div>
+      <h1 id="login-title">LaserCalc <span class="badge-co2">CO2</span></h1>
+      <p class="login-sub">Area Protetta · Gestionale Online</p>
+      <form id="login-form" class="login-form">
+        <input type="password" id="login-key-input" placeholder="Chiave di Accesso" autocomplete="current-password" required>
+        <p id="login-error" class="login-error hidden">Chiave di accesso errata.</p>
+        <button type="submit" class="btn btn-primary btn-block btn-lg">Sblocca App</button>
+      </form>
+      <p class="login-hint">Sincronizzato in Cloud su tutti i tuoi PC e smartphone</p>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header / Navigation -->
+    <header class="topbar no-print">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v6"/>
+            <path d="M8 8h8l-2 4h-4l-2-4z"/>
+            <line x1="12" y1="12" x2="12" y2="20" stroke-dasharray="2 2"/>
+            <circle cx="12" cy="20" r="2"/>
+            <path d="M4 20h4M16 20h4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">LaserCalc <span class="badge-co2">CO2</span></h1>
+          <div class="cloud-bar">
+            <button type="button" id="cloud-status-btn" class="cloud-pill cloud-local" title="Stato sincronizzazione Cloud (clicca per sincronizzare ora)">
+              <span class="cloud-dot"></span>
+              <span id="cloud-status-text">Locale</span>
+            </button>
+            <button type="button" id="btn-logout" class="btn-logout-mini" title="Blocca / Esci dall'app">Esci</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Sezioni principali">
+        <button class="nav-tab active" data-tab="calculator" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
+          <span>Calcolatore</span>
+        </button>
+        <button class="nav-tab" data-tab="quotes" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Preventivi</span>
+          <span class="tab-count" id="nav-quotes-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="orders" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span>Commesse</span>
+          <span class="tab-count" id="nav-orders-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="clients" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          <span>Clienti</span>
+          <span class="tab-count" id="nav-clients-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="contracts" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg>
+          <span>Contratti</span>
+          <span class="tab-count" id="nav-contracts-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="materials" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>Magazzino</span>
+          <span class="tab-count" id="nav-materials-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="reports" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Resoconto</span>
+          <span class="tab-count tab-count-danger hidden" id="nav-debts-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false" title="Impostazioni">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Impost.</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-content">
+      <!-- ===================== TAB 1: CALCOLATORE ===================== -->
+      <section id="tab-calculator" class="tab-panel active">
+        <!-- Banner modalità modifica preventivo/commessa esistente -->
+        <div id="editing-job-banner" class="edit-banner hidden">
+          <div>
+            <strong id="editing-job-mode-title">Modalità Modifica:</strong>
+            <span id="editing-job-label">—</span>
+          </div>
+          <div class="edit-banner-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-edit-job">Esci da modifica (Nuovo calcolo)</button>
+          </div>
+        </div>
+
+        <div class="calc-grid">
+          <!-- Left Column: Input Sections -->
+          <div class="calc-inputs">
+            <!-- Dati Lavoro e Cliente -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge">1</span>
+                  <div>
+                    <h2>Dettagli Lavoro &amp; Cliente</h2>
+                    <p class="card-desc">Calcola il lavoro, poi fallo passare a Preventivo o direttamente in Commessa con scarico magazzino</p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-calc" title="Pulisci campi">
+                  Nuovo calcolo
+                </button>
+              </div>
+              <div class="form-grid cols-3">
+                <div class="field span-2">
+                  <label for="job-name">Nome lavorazione / Progetto</label>
+                  <input type="text" id="job-name" placeholder="Es. Portachiavi incisi, Scatola ad incastro, Targhetta...">
+                </div>
+                <div class="field">
+                  <label for="job-qty">Quantità pezzi</label>
+                  <input type="number" id="job-qty" min="1" step="1" value="1">
+                </div>
+
+                <!-- Picker Cliente Anagrafica -->
+                <div class="field span-2">
+                  <label for="job-client-select">Cliente (da Anagrafica)</label>
+                  <div class="inline-picker">
+                    <select id="job-client-select"></select>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-calc-new-client" title="Aggiungi nuovo cliente in anagrafica">+ Nuovo</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="job-date">Data</label>
+                  <input type="date" id="job-date">
+                </div>
+
+                <div class="field span-2">
+                  <label for="job-client">Oppure nome cliente manuale / riferimento</label>
+                  <input type="text" id="job-client" placeholder="Es. Mario Rossi / Nome Azienda">
+                </div>
+                <div class="field">
+                  <label for="job-paid-amount">Acconto / Pagato (€)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="job-paid-amount" min="0" step="0.01" value="0">
+                    <span>€</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Stato rapido (utile soprattutto quando si modifica una Commessa) -->
+              <div class="status-checks-bar">
+                <label class="status-check-pill check-completed">
+                  <input type="checkbox" id="job-delivered">
+                  <span>Consegnato</span>
+                </label>
+                <label class="status-check-pill check-paid">
+                  <input type="checkbox" id="job-paid">
+                  <span>Pagato (Saldato)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Materiale & Giacenza -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-material">2</span>
+                  <div>
+                    <h2>Materiale dal Magazzino</h2>
+                    <p class="card-desc">Tipologia, colore, spessore, prezzo d'acquisto, rincaro e consumo che verrà scaricato in Commessa</p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-add-material">
+                  + Nuovo materiale
+                </button>
+              </div>
+
+              <div class="form-grid cols-2">
+                <div class="field span-2">
+                  <label for="calc-material-select">Materiale in magazzino</label>
+                  <select id="calc-material-select"></select>
+                  <div class="stock-inline-bar" id="calc-stock-status">
+                    <span>Giacenza attuale: <strong id="calc-mat-stock-val">0,00 lastre</strong></span>
+                    <span id="calc-mat-stock-after">Dopo scarico: <strong>0,00 lastre</strong></span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="calc-mat-price">Prezzo acquisto lastra (€)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="calc-mat-price" min="0" step="0.01" value="0">
+                    <span>€</span>
+                  </div>
+                  <small class="hint" id="calc-mat-sheet-info">Lastra: 60 × 40 cm (0,24 m²)</small>
+                </div>
+
+                <div class="field">
+                  <label for="calc-mat-markup">Rincaro materiale (%)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="calc-mat-markup" min="0" step="1" value="50">
+                    <span>%</span>
+                  </div>
+                  <small class="hint" id="calc-mat-unit-preview">Prezzo vendita lastra: € 0,00</small>
+                </div>
+              </div>
+
+              <!-- Modalità calcolo consumo materiale -->
+              <div class="sub-panel">
+                <div class="sub-panel-header">
+                  <span class="sub-panel-title">Consumo materiale (scaricato automaticamente al passaggio in Commessa)</span>
+                  <div class="segmented" id="material-mode-switch" role="group" aria-label="Modalità calcolo materiale">
+                    <button type="button" class="seg-btn active" data-mode="area">Dimensioni pezzo (cm)</button>
+                    <button type="button" class="seg-btn" data-mode="sheets">Numero lastre</button>
+                    <button type="button" class="seg-btn" data-mode="fixed">Costo diretto</button>
+                  </div>
+                </div>
+
+                <!-- Mode: Area -->
+                <div id="mat-mode-area" class="form-grid cols-3 mode-box">
+                  <div class="field">
+                    <label for="calc-piece-w">Larghezza pezzo (cm)</label>
+                    <input type="number" id="calc-piece-w" min="0" step="0.1" value="20">
+                  </div>
+                  <div class="field">
+                    <label for="calc-piece-h">Altezza pezzo (cm)</label>
+                    <input type="number" id="calc-piece-h" min="0" step="0.1" value="15">
+                  </div>
+                  <div class="field">
+                    <label for="calc-waste-pct">Scarto / sfrido (%)</label>
+                    <div class="input-suffix">
+                      <input type="number" id="calc-waste-pct" min="0" max="200" step="1" value="15">
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Mode: Sheets -->
+                <div id="mat-mode-sheets" class="form-grid cols-2 mode-box hidden">
+                  <div class="field">
+                    <label for="calc-sheets-used">Lastre utilizzate (totale lavoro)</label>
+                    <input type="number" id="calc-sheets-used" min="0" step="0.05" value="0.5">
+                    <small class="hint">Es. 0.5 = mezza lastra, 1 = una lastra intera</small>
+                  </div>
+                  <div class="field">
+                    <label for="calc-sheets-waste">Scarto aggiuntivo (%)</label>
+                    <div class="input-suffix">
+                      <input type="number" id="calc-sheets-waste" min="0" max="200" step="1" value="0">
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Mode: Fixed -->
+                <div id="mat-mode-fixed" class="form-grid cols-2 mode-box hidden">
+                  <div class="field">
+                    <label for="calc-fixed-mat-cost">Costo acquisto materiale (totale €)</label>
+                    <div class="input-suffix">
+                      <input type="number" id="calc-fixed-mat-cost" min="0" step="0.01" value="2.00">
+                      <span>€</span>
+                    </div>
+                    <small class="hint">Verrà applicato il rincaro % impostato sopra</small>
+                  </div>
+                </div>
+
+                <div class="inline-metrics" id="material-inline-metrics">
+                  <span>Superficie totale: <strong id="m-area-total">0 cm²</strong></span>
+                  <span>Da scaricare: <strong id="m-sheets-eq">0,00 lastre</strong></span>
+                  <span>Acquisto: <strong id="m-buy-total">€ 0,00</strong></span>
+                  <span>Con rincaro: <strong id="m-sell-total" class="text-accent">€ 0,00</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Lavorazione Laser: Taglio e Incisione -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-laser">3</span>
+                  <div>
+                    <h2>Lavorazione Laser CO2</h2>
+                    <p class="card-desc">Tempi separati per taglio e incisione (inseribili per singolo pezzo o per intero lotto)</p>
+                  </div>
+                </div>
+                <div class="segmented" id="time-scope-switch" role="group" aria-label="Ambito tempi laser">
+                  <button type="button" class="seg-btn active" data-scope="per-piece">Per pezzo</button>
+                  <button type="button" class="seg-btn" data-scope="total">Totale lotto</button>
+                </div>
+              </div>
+
+              <div class="laser-ops-grid">
+                <!-- TAGLIO -->
+                <div class="op-card op-cut">
+                  <div class="op-card-top">
+                    <label class="toggle-title">
+                      <input type="checkbox" id="op-cut-enabled" checked>
+                      <span class="op-dot dot-cut"></span>
+                      <strong>Taglio Laser</strong>
+                    </label>
+                    <span class="op-subtotal" id="cut-cost-preview">€ 0,00</span>
+                  </div>
+
+                  <div id="op-cut-body" class="op-body">
+                    <div class="form-grid cols-3">
+                      <div class="field">
+                        <label for="cut-min">Minuti</label>
+                        <input type="number" id="cut-min" min="0" step="1" value="4">
+                      </div>
+                      <div class="field">
+                        <label for="cut-sec">Secondi</label>
+                        <input type="number" id="cut-sec" min="0" max="59" step="1" value="30">
+                      </div>
+                      <div class="field">
+                        <label for="cut-rate">Tariffa (€/min)</label>
+                        <div class="input-suffix">
+                          <input type="number" id="cut-rate" min="0" step="0.05" value="0.80">
+                          <span>€</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="field mt-sm">
+                      <label for="cut-notes">Parametri / Note taglio (opzionale)</label>
+                      <input type="text" id="cut-notes" placeholder="Es. 18 mm/s · Potenza 75% · 1 passata">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- INCISIONE -->
+                <div class="op-card op-engrave">
+                  <div class="op-card-top">
+                    <label class="toggle-title">
+                      <input type="checkbox" id="op-engrave-enabled" checked>
+                      <span class="op-dot dot-engrave"></span>
+                      <strong>Incisione Laser</strong>
+                    </label>
+                    <span class="op-subtotal" id="engrave-cost-preview">€ 0,00</span>
+                  </div>
+
+                  <div id="op-engrave-body" class="op-body">
+                    <div class="form-grid cols-3">
+                      <div class="field">
+                        <label for="engrave-min">Minuti</label>
+                        <input type="number" id="engrave-min" min="0" step="1" value="8">
+                      </div>
+                      <div class="field">
+                        <label for="engrave-sec">Secondi</label>
+                        <input type="number" id="engrave-sec" min="0" max="59" step="1" value="0">
+                      </div>
+                      <div class="field">
+                        <label for="engrave-rate">Tariffa (€/min)</label>
+                        <div class="input-suffix">
+                          <input type="number" id="engrave-rate" min="0" step="0.05" value="0.60">
+                          <span>€</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="field mt-sm">
+                      <label for="engrave-notes">Parametri / Note incisione (opzionale)</label>
+                      <input type="text" id="engrave-notes" placeholder="Es. 300 mm/s · Potenza 22% · 254 DPI">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="setup-bar">
+                <div class="field">
+                  <label for="setup-cost">Preparazione file / Piazzamento macchina (una tantum €)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="setup-cost" min="0" step="0.50" value="0">
+                    <span>€</span>
+                  </div>
+                </div>
+                <div class="laser-time-summary">
+                  <span>Tempo totale laser: <strong id="total-laser-time">0m 0s</strong></span>
+                  <span class="muted">Costo vivo macchina stimato: <strong id="machine-overhead-preview">€ 0,00</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Montaggio e Lavorazioni Extra -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-assembly">4</span>
+                  <div>
+                    <h2>Montaggio, Finitura &amp; Extra</h2>
+                    <p class="card-desc">Incollaggio, carteggiatura, assemblaggio, verniciatura, minuteria o confezione</p>
+                  </div>
+                </div>
+                <label class="switch-label">
+                  <input type="checkbox" id="op-assembly-enabled">
+                  <span>Includi montaggio</span>
+                </label>
+              </div>
+
+              <div id="op-assembly-body" class="hidden">
+                <div class="form-grid cols-3">
+                  <div class="field">
+                    <label for="assembly-min">Tempo montaggio (minuti)</label>
+                    <input type="number" id="assembly-min" min="0" step="1" value="15">
+                    <small class="hint" id="assembly-scope-hint">Calcolato per pezzo</small>
+                  </div>
+                  <div class="field">
+                    <label for="assembly-rate">Tariffa oraria (€/ora)</label>
+                    <div class="input-suffix">
+                      <input type="number" id="assembly-rate" min="0" step="1" value="25">
+                      <span>€/h</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="assembly-extra-cost">Accessori / Colla / Finitura (€)</label>
+                    <div class="input-suffix">
+                      <input type="number" id="assembly-extra-cost" min="0" step="0.10" value="0">
+                      <span>€</span>
+                    </div>
+                    <small class="hint">Es. colla, anellini, vernice (totale)</small>
+                  </div>
+                </div>
+                <div class="form-grid cols-2 mt-sm">
+                  <div class="field">
+                    <label for="assembly-scope">Ambito tempo montaggio</label>
+                    <select id="assembly-scope">
+                      <option value="per-piece">Per singolo pezzo</option>
+                      <option value="total">Totale intero lavoro</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="assembly-notes">Descrizione montaggio / finitura</label>
+                    <input type="text" id="assembly-notes" placeholder="Es. Carteggiatura, incollaggio vinilico, applicazione gancio">
+                  </div>
+                </div>
+              </div>
+              <div id="op-assembly-placeholder" class="empty-inline">
+                Attiva <strong>Includi montaggio</strong> se il lavoro richiede assemblaggio, incollaggio, verniciatura o accessori extra.
+              </div>
+            </div>
+
+            <!-- Sconto, IVA e Note -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-neutral">5</span>
+                  <div>
+                    <h2>Sconto, IVA e Note</h2>
+                    <p class="card-desc">Aggiustamenti finali sul preventivo</p>
+                  </div>
+                </div>
+              </div>
+              <div class="form-grid cols-3">
+                <div class="field">
+                  <label for="calc-discount">Sconto (%)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="calc-discount" min="0" max="100" step="1" value="0">
+                    <span>%</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="calc-vat-enabled">Regime IVA</label>
+                  <div class="vat-control">
+                    <label class="checkbox-inline">
+                      <input type="checkbox" id="calc-vat-enabled">
+                      <span>Applica IVA</span>
+                    </label>
+                    <div class="input-suffix input-compact">
+                      <input type="number" id="calc-vat-rate" min="0" max="50" step="1" value="22">
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="calc-notes">Note interne / preventivo</label>
+                  <input type="text" id="calc-notes" placeholder="Eventuali note aggiuntive...">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Sticky Live Summary -->
+          <aside class="calc-summary-col">
+            <div class="summary-card">
+              <div class="summary-header">
+                <div>
+                  <span class="summary-eyebrow">RIEPILOGO CALCOLO</span>
+                  <h2 id="sum-job-title">Nuova Lavorazione</h2>
+                  <p class="summary-material-pill" id="sum-material-pill">Legno Pioppo 4 mm</p>
+                </div>
+                <div class="qty-pill" id="sum-qty-pill">1 pz</div>
+              </div>
+
+              <div class="summary-breakdown">
+                <div class="sum-row">
+                  <div>
+                    <span class="sum-label">Materiale <span class="sum-sub" id="sum-mat-detail">(acquisto + rincaro)</span></span>
+                  </div>
+                  <strong id="sum-mat-price">€ 0,00</strong>
+                </div>
+
+                <div class="sum-row">
+                  <div>
+                    <span class="sum-label"><span class="dot-inline dot-cut"></span>Taglio Laser <span class="sum-sub" id="sum-cut-time">0m 0s</span></span>
+                  </div>
+                  <strong id="sum-cut-price">€ 0,00</strong>
+                </div>
+
+                <div class="sum-row">
+                  <div>
+                    <span class="sum-label"><span class="dot-inline dot-engrave"></span>Incisione Laser <span class="sum-sub" id="sum-engrave-time">0m 0s</span></span>
+                  </div>
+                  <strong id="sum-engrave-price">€ 0,00</strong>
+                </div>
+
+                <div class="sum-row" id="sum-row-setup">
+                  <div>
+                    <span class="sum-label">Setup / Preparazione file</span>
+                  </div>
+                  <strong id="sum-setup-price">€ 0,00</strong>
+                </div>
+
+                <div class="sum-row" id="sum-row-assembly">
+                  <div>
+                    <span class="sum-label"><span class="dot-inline dot-assembly"></span>Montaggio &amp; Extra <span class="sum-sub" id="sum-assembly-time"></span></span>
+                  </div>
+                  <strong id="sum-assembly-price">€ 0,00</strong>
+                </div>
+
+                <div class="sum-divider"></div>
+
+                <div class="sum-row muted-row">
+                  <span>Subtotale lavorazioni</span>
+                  <strong id="sum-subtotal">€ 0,00</strong>
+                </div>
+
+                <div class="sum-row discount-row hidden" id="sum-row-discount">
+                  <span id="sum-discount-label">Sconto (0%)</span>
+                  <strong id="sum-discount-val">- € 0,00</strong>
+                </div>
+
+                <div class="sum-row muted-row hidden" id="sum-row-vat">
+                  <span id="sum-vat-label">IVA (22%)</span>
+                  <strong id="sum-vat-val">€ 0,00</strong>
+                </div>
+              </div>
+
+              <div class="summary-total-box">
+                <div class="total-main">
+                  <span>TOTALE PREVENTIVO</span>
+                  <strong id="sum-grand-total">€ 0,00</strong>
+                </div>
+                <div class="total-unit">
+                  <span>Prezzo singolo pezzo</span>
+                  <strong id="sum-unit-price">€ 0,00 / pz</strong>
+                </div>
+                <div class="total-balance-row" id="sum-balance-row">
+                  <span>Da saldare</span>
+                  <strong id="sum-balance-due">€ 0,00</strong>
+                </div>
+              </div>
+
+              <div class="composition-wrap">
+                <div class="composition-bar" aria-label="Ripartizione costi">
+                  <div class="comp-seg seg-mat" id="bar-mat" style="width:25%" title="Materiale"></div>
+                  <div class="comp-seg seg-cut" id="bar-cut" style="width:25%" title="Taglio"></div>
+                  <div class="comp-seg seg-engrave" id="bar-engrave" style="width:25%" title="Incisione"></div>
+                  <div class="comp-seg seg-assembly" id="bar-assembly" style="width:25%" title="Montaggio/Setup"></div>
+                </div>
+                <div class="composition-legend">
+                  <span><i class="leg-dot seg-mat"></i>Mat. <b id="pct-mat">0%</b></span>
+                  <span><i class="leg-dot seg-cut"></i>Taglio <b id="pct-cut">0%</b></span>
+                  <span><i class="leg-dot seg-engrave"></i>Incis. <b id="pct-engrave">0%</b></span>
+                  <span><i class="leg-dot seg-assembly"></i>Mont. <b id="pct-assembly">0%</b></span>
+                </div>
+              </div>
+
+              <div class="margin-box">
+                <div class="margin-row">
+                  <span>Costo vivo stimato (mat. + macchina + extra)</span>
+                  <strong id="sum-raw-cost">€ 0,00</strong>
+                </div>
+                <div class="margin-row margin-profit">
+                  <span>Margine lordo stimato</span>
+                  <strong id="sum-profit">€ 0,00 (0%)</strong>
+                </div>
+              </div>
+
+              <!-- Workflow Actions: Calcolo -> Preventivo -> Commessa -->
+              <div class="summary-actions no-print">
+                <button type="button" class="btn btn-primary btn-block" id="btn-save-quote">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span id="btn-save-quote-label">Passa a Preventivo</span>
+                </button>
+                <button type="button" class="btn btn-success btn-block" id="btn-direct-to-order">
+                  <span id="btn-direct-order-label">Passa a Commessa (Scarica Magazzino) →</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-block hidden" id="btn-save-job-as-new">
+                  Salva come Nuovo Preventivo
+                </button>
+                <div class="action-row-2">
+                  <button type="button" class="btn btn-secondary" id="btn-print-client">
+                    Stampa Cliente
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="btn-print-internal">
+                    Scheda Interna
+                  </button>
+                </div>
+                <button type="button" class="btn btn-outline-accent btn-block" id="btn-job-to-contract">
+                  Genera Contratto →
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 2: PREVENTIVI ===================== -->
+      <section id="tab-quotes" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Preventivi</h2>
+            <p class="muted">Preventivi salvati dal calcolatore. Modificali, stampali oppure passali in <strong>Commessa</strong> quando il lavoro è confermato/ultimato (con scarico automatico del materiale).</p>
+          </div>
+          <div class="toolbar-actions">
+            <select id="quotes-filter-material" class="select-compact">
+              <option value="all">Tutti i materiali</option>
+            </select>
+            <input type="search" id="quotes-search" class="search-input" placeholder="Cerca codice, progetto o cliente...">
+          </div>
+        </div>
+
+        <div class="stats-strip stats-3">
+          <div class="stat-card">
+            <span>Preventivi in attesa</span>
+            <strong id="stat-quotes-count">0</strong>
+          </div>
+          <div class="stat-card">
+            <span>Valore Preventivi</span>
+            <strong id="stat-quotes-total">€ 0,00</strong>
+          </div>
+          <div class="stat-card">
+            <span>Tempo Laser stimato</span>
+            <strong id="stat-quotes-laser">0m 0s</strong>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Codice / Data</th>
+                  <th>Lavorazione / Cliente</th>
+                  <th>Materiale &amp; Consumo</th>
+                  <th>Taglio / Incis.</th>
+                  <th class="text-right">Totale</th>
+                  <th class="text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody id="quotes-tbody"></tbody>
+            </table>
+          </div>
+          <div id="quotes-empty" class="empty-state hidden">
+            <p>Nessun preventivo in attesa.</p>
+            <p class="muted">Fai un calcolo nel <strong>Calcolatore</strong> e premi <strong>Passa a Preventivo</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 3: COMMESSE ===================== -->
+      <section id="tab-orders" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Commesse (Lavori Confermati &amp; Ultimati)</h2>
+            <p class="muted">Gestisci consegna, pagamento e scarico magazzino di tutte le commesse attive e concluse</p>
+          </div>
+          <div class="toolbar-actions">
+            <select id="orders-filter-status" class="select-compact">
+              <option value="all">Tutte le commesse</option>
+              <option value="undelivered">Da consegnare</option>
+              <option value="delivered">Consegnate</option>
+              <option value="unpaid">Debito / Da pagare</option>
+              <option value="paid">Pagate</option>
+            </select>
+            <select id="orders-filter-material" class="select-compact">
+              <option value="all">Tutti i materiali</option>
+            </select>
+            <input type="search" id="orders-search" class="search-input" placeholder="Cerca commessa, codice o cliente...">
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-card">
+            <span>Commesse</span>
+            <strong id="stat-orders-count">0</strong>
+          </div>
+          <div class="stat-card">
+            <span>Consegnate</span>
+            <strong id="stat-orders-delivered">0 / 0</strong>
+          </div>
+          <div class="stat-card">
+            <span>Incassato</span>
+            <strong id="stat-orders-paid" class="text-success">€ 0,00</strong>
+          </div>
+          <div class="stat-card stat-card-danger">
+            <span>Da Saldare (Debiti)</span>
+            <strong id="stat-orders-due" class="text-danger">€ 0,00</strong>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Commessa / Data</th>
+                  <th>Lavorazione / Cliente</th>
+                  <th>Materiale &amp; Scarico</th>
+                  <th class="text-center">Consegnato</th>
+                  <th class="text-center">Pagato</th>
+                  <th class="text-right">Totale / Residuo</th>
+                  <th class="text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody id="orders-tbody"></tbody>
+            </table>
+          </div>
+          <div id="orders-empty" class="empty-state hidden">
+            <p>Nessuna commessa trovata.</p>
+            <p class="muted">Quando un preventivo è approvato o ultimato, clicca <strong>Passa a Commessa →</strong> per portarlo qui e scaricare automaticamente il materiale.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 4: ANAGRAFICA CLIENTI ===================== -->
+      <section id="tab-clients" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Anagrafica Clienti</h2>
+            <p class="muted">Dati completi stile Apollo Events, controllo debiti e accesso diretto ai grafici di lavoro del cliente</p>
+          </div>
+          <div class="toolbar-actions">
+            <select id="client-filter-debt" class="select-compact">
+              <option value="all">Tutti i clienti</option>
+              <option value="debt">Solo debitori</option>
+            </select>
+            <input type="search" id="client-search" class="search-input" placeholder="Cerca nome, città, telefono, P.IVA...">
+            <button type="button" class="btn btn-primary" id="btn-add-client">+ Nuovo Cliente</button>
+          </div>
+        </div>
+
+        <div class="clients-grid" id="clients-list"></div>
+      </section>
+
+      <!-- ===================== TAB 5: CONTRATTI ===================== -->
+      <section id="tab-contracts" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Contratti di Fornitura &amp; Lavorazione</h2>
+            <p class="muted">Compila contratti con anagrafica cliente, voci lavorazione, acconti multipli, saldo residuo e stampa a colori</p>
+          </div>
+          <div class="toolbar-actions">
+            <select id="contract-selector" class="select-compact select-wide">
+              <option value="new">+ Nuovo Contratto</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="btn-new-contract">Nuovo</button>
+          </div>
+        </div>
+
+        <div class="calc-grid">
+          <div class="calc-inputs">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge">1</span>
+                  <div>
+                    <h2>Estremi Contratto &amp; Consegna</h2>
+                    <p class="card-desc">Numero progressivo, date, consegna e pagamento</p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btn-delete-contract">Elimina Contratto</button>
+              </div>
+              <div class="form-grid cols-3">
+                <div class="field">
+                  <label for="ctr-number">Contratto N°</label>
+                  <input type="text" id="ctr-number" placeholder="Es. 2026-001">
+                </div>
+                <div class="field">
+                  <label for="ctr-date">Data Stipula</label>
+                  <input type="date" id="ctr-date">
+                </div>
+                <div class="field">
+                  <label for="ctr-delivery-date">Data Consegna Prevista</label>
+                  <input type="date" id="ctr-delivery-date">
+                </div>
+                <div class="field span-2">
+                  <label for="ctr-delivery-location">Luogo Consegna / Ritiro</label>
+                  <input type="text" id="ctr-delivery-location" placeholder="Es. Ritiro in laboratorio / Spedizione corriere...">
+                </div>
+                <div class="field">
+                  <label for="ctr-status">Stato Contratto</label>
+                  <select id="ctr-status">
+                    <option value="bozza">Bozza</option>
+                    <option value="confermato" selected>Confermato</option>
+                    <option value="completato">Consegnato / Completato</option>
+                  </select>
+                </div>
+              </div>
+              <div class="status-checks-bar">
+                <label class="status-check-pill check-completed">
+                  <input type="checkbox" id="ctr-completed">
+                  <span>Consegnato / Completato</span>
+                </label>
+                <label class="status-check-pill check-paid">
+                  <input type="checkbox" id="ctr-paid">
+                  <span>Pagato / Saldato</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-material">2</span>
+                  <div>
+                    <h2>Dati Cliente</h2>
+                    <p class="card-desc">Seleziona un cliente dall'anagrafica oppure inserisci/salva i dati</p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ctr-new-client">+ Salva in Anagrafica</button>
+              </div>
+              <div class="form-grid cols-2">
+                <div class="field span-2">
+                  <label for="ctr-client-select">Seleziona Cliente dall'Anagrafica</label>
+                  <select id="ctr-client-select"></select>
+                </div>
+                <div class="field span-2">
+                  <label for="ctr-cust-name">Nome / Ragione Sociale *</label>
+                  <input type="text" id="ctr-cust-name" placeholder="Nome o azienda cliente">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-address">Indirizzo (Sede Legale)</label>
+                  <input type="text" id="ctr-cust-address">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-city">Città</label>
+                  <input type="text" id="ctr-cust-city">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-phone">Telefono</label>
+                  <input type="text" id="ctr-cust-phone">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-email">Email</label>
+                  <input type="email" id="ctr-cust-email">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-vat">P.IVA</label>
+                  <input type="text" id="ctr-cust-vat">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-fiscal">Codice Fiscale</label>
+                  <input type="text" id="ctr-cust-fiscal">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-sdi">Codice Univoco (SDI)</label>
+                  <input type="text" id="ctr-cust-sdi" placeholder="es. 0000000">
+                </div>
+                <div class="field">
+                  <label for="ctr-cust-destination">Sede di Destinazione Merce</label>
+                  <input type="text" id="ctr-cust-destination">
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-laser">3</span>
+                  <div>
+                    <h2>Voci Lavorazione &amp; Fornitura</h2>
+                    <p class="card-desc">Descrizione dei prodotti/lavorazioni laser, quantità e prezzi unitari</p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ctr-add-item">+ Aggiungi Voce</button>
+              </div>
+              <div id="ctr-items-list" class="dynamic-rows"></div>
+              <div class="form-grid cols-3 mt-md">
+                <div class="field">
+                  <label for="ctr-discount">Sconto (€)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="ctr-discount" min="0" step="0.01" value="0">
+                    <span>€</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ctr-vat-enabled">Regime IVA</label>
+                  <div class="vat-control">
+                    <label class="checkbox-inline">
+                      <input type="checkbox" id="ctr-vat-enabled">
+                      <span>Applica IVA</span>
+                    </label>
+                    <div class="input-suffix input-compact">
+                      <input type="number" id="ctr-vat-rate" min="0" max="50" step="1" value="22">
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ctr-override-total">Totale concordato (opzionale €)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="ctr-override-total" min="0" step="0.01" placeholder="Automatico">
+                    <span>€</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-assembly">4</span>
+                  <div>
+                    <h2>Acconti, Pagamenti &amp; Note</h2>
+                    <p class="card-desc">Registra acconti ricevuti e saldo finale</p>
+                  </div>
+                </div>
+                <div class="toolbar-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ctr-add-deposit">+ Acconto</button>
+                  <button type="button" class="btn btn-success-soft btn-sm" id="btn-ctr-pay-balance">Salda Residuo</button>
+                </div>
+              </div>
+              <div id="ctr-deposits-list" class="dynamic-rows"></div>
+              <div class="field mt-md">
+                <label for="ctr-notes">Note e Condizioni di Fornitura</label>
+                <textarea id="ctr-notes" rows="3" class="textarea-input" placeholder="Es. Tempi di lavorazione, modalità pagamento, approvazione grafica prima del taglio..."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <aside class="calc-summary-col">
+            <div class="summary-card">
+              <div class="summary-header">
+                <div>
+                  <span class="summary-eyebrow">RIEPILOGO CONTRATTO</span>
+                  <h2 id="ctr-sum-title">Nuovo Contratto</h2>
+                  <p class="summary-material-pill" id="ctr-sum-client">Nessun cliente</p>
+                </div>
+                <div class="qty-pill" id="ctr-sum-status-pill">Confermato</div>
+              </div>
+
+              <div class="summary-breakdown">
+                <div class="sum-row">
+                  <span>Totale Voci</span>
+                  <strong id="ctr-sum-items">€ 0,00</strong>
+                </div>
+                <div class="sum-row discount-row hidden" id="ctr-sum-discount-row">
+                  <span>Sconto</span>
+                  <strong id="ctr-sum-discount">- € 0,00</strong>
+                </div>
+                <div class="sum-row muted-row hidden" id="ctr-sum-vat-row">
+                  <span id="ctr-sum-vat-label">IVA (22%)</span>
+                  <strong id="ctr-sum-vat">€ 0,00</strong>
+                </div>
+                <div class="sum-divider"></div>
+                <div class="sum-row">
+                  <span>Acconti / Pagato</span>
+                  <strong id="ctr-sum-paid" class="text-success">€ 0,00</strong>
+                </div>
+              </div>
+
+              <div class="summary-total-box">
+                <div class="total-main">
+                  <span>TOTALE CONTRATTO</span>
+                  <strong id="ctr-sum-total">€ 0,00</strong>
+                </div>
+                <div class="total-unit">
+                  <span>Saldo Residuo (Debito)</span>
+                  <strong id="ctr-sum-balance">€ 0,00</strong>
+                </div>
+              </div>
+
+              <div class="summary-actions no-print">
+                <button type="button" class="btn btn-primary btn-block" id="btn-save-contract">
+                  Salva Contratto
+                </button>
+                <button type="button" class="btn btn-secondary btn-block" id="btn-print-contract">
+                  Stampa Contratto a Colori (PDF)
+                </button>
+              </div>
+            </div>
+
+            <div class="card mt-md">
+              <h3 class="mb-md">Contratti Salvati</h3>
+              <div id="contracts-mini-list" class="mini-list"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 6: MAGAZZINO MATERIALI ===================== -->
+      <section id="tab-materials" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Magazzino Materiali &amp; Giacenze</h2>
+            <p class="muted">Gestisci giacenze iniziali per tipologia, colore e spessore, registra nuovi acquisti anche tagliati su misura e controlla gli scarichi automatici</p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-secondary" id="btn-import-stock-open">Importa Giacenza Iniziale (CSV)</button>
+            <button type="button" class="btn btn-success-soft" id="btn-new-purchase">+ Registra Acquisto / Carico</button>
+            <button type="button" class="btn btn-primary" id="btn-add-material">+ Nuovo Materiale</button>
+          </div>
+        </div>
+
+        <!-- KPI Magazzino -->
+        <div class="stats-strip">
+          <div class="stat-card">
+            <span>Tipologie in magazzino</span>
+            <strong id="stock-kpi-types">0</strong>
+          </div>
+          <div class="stat-card">
+            <span>Lastre totali disponibili</span>
+            <strong id="stock-kpi-sheets">0,00</strong>
+          </div>
+          <div class="stat-card">
+            <span>Valore magazzino (acquisto)</span>
+            <strong id="stock-kpi-value">€ 0,00</strong>
+          </div>
+          <div class="stat-card stat-card-danger">
+            <span>Sotto scorta minima</span>
+            <strong id="stock-kpi-low" class="text-danger">0</strong>
+          </div>
+        </div>
+
+        <!-- Filtri Magazzino -->
+        <div class="filter-bar mb-lg">
+          <select id="mat-filter-category" class="select-compact">
+            <option value="all">Tutte le tipologie</option>
+            <option value="Legno">Legno / Compensato</option>
+            <option value="Acrilico">Acrilico / Plexiglass</option>
+            <option value="MDF">MDF / HDF</option>
+            <option value="Pelle">Pelle / Cuoio / Feltro</option>
+            <option value="Carta">Carta / Cartone</option>
+            <option value="Altro">Altro</option>
+          </select>
+          <select id="mat-filter-stock" class="select-compact">
+            <option value="all">Tutte le giacenze</option>
+            <option value="low">Sotto scorta / Esauriti</option>
+            <option value="available">Disponibili (&gt; 0)</option>
+          </select>
+          <input type="search" id="material-search" class="search-input" placeholder="Cerca nome, colore, spessore...">
+        </div>
+
+        <div class="materials-grid" id="materials-list"></div>
+
+        <!-- Storico Movimenti Magazzino (Carichi & Scarichi) -->
+        <div class="card table-card mt-lg">
+          <div class="card-pad-header flex-between">
+            <div>
+              <h3>Storico Movimenti Magazzino (Acquisti, Giacenze iniziali e Scarichi Commesse)</h3>
+              <span class="row-sub">Tracciamento automatico di ogni carico su misura e scarico da commessa</span>
+            </div>
+            <div class="toolbar-actions">
+              <select id="stock-mov-filter" class="select-compact">
+                <option value="all">Tutti i movimenti</option>
+                <option value="carico">Solo Acquisti / Carichi</option>
+                <option value="scarico">Solo Scarichi Commesse</option>
+                <option value="iniziale">Solo Giacenze Iniziali</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-stock-movs" title="Svuota registro movimenti">Svuota log</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Tipo</th>
+                  <th>Materiale / Colore</th>
+                  <th>Misure / Dettaglio</th>
+                  <th class="text-right">Quantità (Lastre / m²)</th>
+                  <th class="text-right">Costo</th>
+                  <th>Riferimento</th>
+                </tr>
+              </thead>
+              <tbody id="stock-movements-tbody"></tbody>
+            </table>
+          </div>
+          <div id="stock-movements-empty" class="empty-state hidden">
+            <p class="muted">Nessun movimento registrato finora. Registra un acquisto o passa un preventivo in commessa.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 7: RESOCONTO, RICERCA AVANZATA & GRAFICI ===================== -->
+      <section id="tab-reports" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Resoconto, Ricerca Avanzata, Grafici &amp; Debitori</h2>
+            <p class="muted">Cerca per cliente, debitore, mese, preventivo o commessa e controlla con numeri e grafici quando lavori con ogni cliente</p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-secondary" id="btn-print-report">Stampa Resoconto</button>
+          </div>
+        </div>
+
+        <!-- Barra Ricerca Avanzata Multi-Filtro -->
+        <div class="card search-master-card mb-lg">
+          <div class="form-grid cols-6">
+            <div class="field span-2">
+              <label for="rep-query">Ricerca libera (progetto, codice, cliente, materiale)</label>
+              <input type="search" id="rep-query" placeholder="Es. PREV-2026, COM-2026, Pioppo, Bianchi...">
+            </div>
+            <div class="field">
+              <label for="rep-client">Cliente</label>
+              <select id="rep-client">
+                <option value="all">Tutti i clienti</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep-doc-type">Tipo documento</label>
+              <select id="rep-doc-type">
+                <option value="all">Tutti (Commesse, Prev., Contr.)</option>
+                <option value="commessa">Solo Commesse</option>
+                <option value="preventivo">Solo Preventivi</option>
+                <option value="contratto">Solo Contratti</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep-debt-filter">Stato Pagamento / Debitore</label>
+              <select id="rep-debt-filter">
+                <option value="all">Tutti</option>
+                <option value="debtor">Solo Debitori (Da saldare)</option>
+                <option value="paid">Solo Saldati</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep-delivery-filter">Stato Consegna</label>
+              <select id="rep-delivery-filter">
+                <option value="all">Tutti</option>
+                <option value="delivered">Consegnati</option>
+                <option value="undelivered">Da consegnare</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep-year">Anno</label>
+              <select id="rep-year"></select>
+            </div>
+            <div class="field">
+              <label for="rep-month">Mese</label>
+              <select id="rep-month">
+                <option value="all">Tutti i mesi</option>
+                <option value="01">Gennaio</option>
+                <option value="02">Febbraio</option>
+                <option value="03">Marzo</option>
+                <option value="04">Aprile</option>
+                <option value="05">Maggio</option>
+                <option value="06">Giugno</option>
+                <option value="07">Luglio</option>
+                <option value="08">Agosto</option>
+                <option value="09">Settembre</option>
+                <option value="10">Ottobre</option>
+                <option value="11">Novembre</option>
+                <option value="12">Dicembre</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-ghost" id="btn-rep-reset-filters">Reset filtri</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Periodo / Cliente -->
+        <div class="stats-strip stats-5">
+          <div class="stat-card">
+            <span>Commesse &amp; Contratti</span>
+            <strong id="rep-kpi-total">€ 0,00</strong>
+            <small class="muted" id="rep-kpi-docs">0 documenti · Prev.: 0</small>
+          </div>
+          <div class="stat-card">
+            <span>Totale Incassato</span>
+            <strong id="rep-kpi-paid" class="text-success">€ 0,00</strong>
+            <small class="muted" id="rep-kpi-paid-pct">0% incassato</small>
+          </div>
+          <div class="stat-card stat-card-danger">
+            <span>Debiti da Saldare</span>
+            <strong id="rep-kpi-debt" class="text-danger">€ 0,00</strong>
+            <small class="muted" id="rep-kpi-debt-count">0 aperti</small>
+          </div>
+          <div class="stat-card">
+            <span>Consegnati &amp; Laser</span>
+            <strong id="rep-kpi-delivered">0 / 0</strong>
+            <small class="muted" id="rep-kpi-laser">Laser: 0m</small>
+          </div>
+          <div class="stat-card">
+            <span>Margine Stimato</span>
+            <strong id="rep-kpi-margin">€ 0,00</strong>
+            <small class="muted" id="rep-kpi-conv">Conversione: 0%</small>
+          </div>
+        </div>
+
+        <!-- GRAFICI INTERATTIVI (Quando lavori con un cliente + Top Clienti / Materiali) -->
+        <div class="charts-grid mb-lg">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 id="chart-monthly-title">Quando lavori nell'anno — Andamento Mensile</h3>
+                <p class="card-desc" id="chart-monthly-sub">Fatturato Commesse/Contratti (arancione) vs Incassato (verde) e numero lavori per mese</p>
+              </div>
+              <div class="chart-legend-inline">
+                <span><i class="leg-dot seg-cut"></i>Totale</span>
+                <span><i class="leg-dot" style="background:var(--success)"></i>Incassato</span>
+              </div>
+            </div>
+            <div id="chart-monthly-svg" class="chart-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 id="chart-secondary-title">Lavori per Cliente (Top Clienti)</h3>
+                <p class="card-desc" id="chart-secondary-sub">Volume economico, incassato e frequenza commesse</p>
+              </div>
+            </div>
+            <div id="chart-secondary-svg" class="chart-box"></div>
+          </div>
+        </div>
+
+        <!-- RISULTATI RICERCA AVANZATA -->
+        <div class="card table-card mb-lg">
+          <div class="card-pad-header flex-between">
+            <div>
+              <h3>Risultati Ricerca (<span id="rep-results-count">0</span> documenti trovati)</h3>
+              <span class="row-sub">Clicca su un documento per aprirlo oppure segna subito Consegnato / Saldato</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tipo / Codice</th>
+                  <th>Data</th>
+                  <th>Progetto / Cliente</th>
+                  <th>Stato</th>
+                  <th class="text-right">Totale</th>
+                  <th class="text-right">Incassato / Debito</th>
+                  <th class="text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody id="rep-search-tbody"></tbody>
+            </table>
+          </div>
+          <div id="rep-search-empty" class="empty-state hidden">
+            <p class="muted">Nessun documento corrisponde ai filtri di ricerca selezionati.</p>
+          </div>
+        </div>
+
+        <!-- SEZIONE DEDICATA: CLIENTI CON DEBITO DA SALDARE -->
+        <div class="card debt-section-card mb-lg">
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="step-badge badge-danger">€</span>
+              <div>
+                <h2>Clienti con Debito da Saldare</h2>
+                <p class="card-desc">Tutti i clienti con commesse o contratti non ancora saldati (azione rapida incasso)</p>
+              </div>
+            </div>
+            <div class="debt-total-pill" id="rep-global-debt-pill">Totale da riscuotere: € 0,00</div>
+          </div>
+          <div id="rep-debts-list"></div>
+        </div>
+
+        <!-- TABELLE NUMERICHE: MENSILE & PER CLIENTE -->
+        <div class="reports-grid">
+          <div class="card table-card">
+            <div class="card-pad-header">
+              <h3>Dettaglio Mensile (<span id="rep-monthly-year-label">Tutti gli anni</span>)</h3>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mese</th>
+                    <th>Doc.</th>
+                    <th>Cons.</th>
+                    <th class="text-right">Totale</th>
+                    <th class="text-right">Incassato</th>
+                    <th class="text-right">Da Saldare</th>
+                  </tr>
+                </thead>
+                <tbody id="rep-monthly-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <div class="card-pad-header">
+              <h3>Riepilogo per Cliente (Periodo filtrato)</h3>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Doc.</th>
+                    <th class="text-right">Totale</th>
+                    <th class="text-right">Incassato</th>
+                    <th class="text-right">Debito</th>
+                  </tr>
+                </thead>
+                <tbody id="rep-clients-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 8: IMPOSTAZIONI ===================== -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Impostazioni Laser CO2, Azienda &amp; Backup</h2>
+            <p class="muted">Configura intestazione per preventivi/contratti, costi vivi della macchina CO2 e backup completo</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="card">
+            <h3>Costi Vivi Macchina Laser CO2</h3>
+            <p class="card-desc mb-md">Servono per stimare il margine reale di ogni lavorazione (energia + usura tubo CO2).</p>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label for="set-power-w">Assorbimento totale (Watt)</label>
+                <input type="number" id="set-power-w" min="0" step="50" value="1200">
+                <small class="hint">Laser + chiller + aspiratore + compressore</small>
+              </div>
+              <div class="field">
+                <label for="set-kwh-cost">Costo energia (€/kWh)</label>
+                <input type="number" id="set-kwh-cost" min="0" step="0.01" value="0.30">
+              </div>
+              <div class="field">
+                <label for="set-tube-cost">Costo tubo CO2 / manutenzione (€)</label>
+                <input type="number" id="set-tube-cost" min="0" step="10" value="450">
+              </div>
+              <div class="field">
+                <label for="set-tube-hours">Durata stimata tubo (ore)</label>
+                <input type="number" id="set-tube-hours" min="1" step="100" value="3000">
+              </div>
+            </div>
+            <div class="info-banner mt-md">
+              Costo vivo macchina calcolato: <strong id="set-machine-hour-cost">€ 0,51 / ora</strong> (<span id="set-machine-min-cost">€ 0,009 / min</span>)
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Dati Laboratorio / Azienda &amp; Tariffe Predefinite</h3>
+            <p class="card-desc mb-md">Appaiono nell'intestazione dei preventivi e dei contratti stampati.</p>
+            <div class="form-grid cols-2">
+              <div class="field span-2">
+                <label for="set-shop-name">Nome Laboratorio / Azienda</label>
+                <input type="text" id="set-shop-name" placeholder="Es. Laboratorio Laser CO2">
+              </div>
+              <div class="field span-2">
+                <label for="set-shop-subtitle">Sottotitolo / Servizi (per Contratti)</label>
+                <input type="text" id="set-shop-subtitle" placeholder="Es. Taglio Laser CO2 · Incisioni Personalizzate · Artigianato">
+              </div>
+              <div class="field span-2">
+                <label for="set-shop-details">Indirizzo / P.IVA / Contatti Azienda</label>
+                <input type="text" id="set-shop-details" placeholder="Es. Via Roma 10, Milano · Tel. 333 1234567 · P.IVA 01234567890">
+              </div>
+              <div class="field">
+                <label for="set-default-cut">Tariffa Taglio default (€/min)</label>
+                <input type="number" id="set-default-cut" min="0" step="0.05" value="0.80">
+              </div>
+              <div class="field">
+                <label for="set-default-engrave">Tariffa Incisione default (€/min)</label>
+                <input type="number" id="set-default-engrave" min="0" step="0.05" value="0.60">
+              </div>
+              <div class="field">
+                <label for="set-default-assembly">Tariffa Montaggio default (€/ora)</label>
+                <input type="number" id="set-default-assembly" min="0" step="1" value="25">
+              </div>
+              <div class="field">
+                <label for="set-default-vat">Aliquota IVA default (%)</label>
+                <input type="number" id="set-default-vat" min="0" max="50" step="1" value="22">
+              </div>
+            </div>
+            <div class="mt-md">
+              <button type="button" class="btn btn-primary" id="btn-save-settings">Salva Impostazioni</button>
+            </div>
+          </div>
+
+          <div class="card span-2-desktop">
+            <h3>Backup Completo &amp; Sincronizzazione</h3>
+            <p class="card-desc mb-md">Esporta o importa in un unico file JSON tutto il gestionale: magazzino materiali, movimenti, clienti, preventivi, commesse, contratti e impostazioni.</p>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-secondary" id="btn-export-json">Esporta Backup Completo (.json)</button>
+              <label class="btn btn-secondary file-btn">
+                Importa Backup (.json)
+                <input type="file" id="input-import-json" accept="application/json" hidden>
+              </label>
+              <button type="button" class="btn btn-danger-ghost" id="btn-reset-defaults">Ripristina materiali predefiniti</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== MODAL MATERIALE ===================== -->
+  <div id="material-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="material-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="material-modal-title">Nuovo Materiale in Magazzino</h3>
+        <button type="button" class="icon-close" id="btn-close-material-modal" aria-label="Chiudi">&times;</button>
+      </div>
+      <form id="material-form">
+        <input type="hidden" id="mat-id">
+        <div class="form-grid cols-2">
+          <div class="field">
+            <label for="mat-name">Nome materiale *</label>
+            <input type="text" id="mat-name" required placeholder="Es. Legno Pioppo, Plexiglass">
+          </div>
+          <div class="field">
+            <label for="mat-color">Colore / Finitura</label>
+            <input type="text" id="mat-color" placeholder="Es. Naturale, Bianco, Nero Opaco, Trasparente">
+          </div>
+          <div class="field">
+            <label for="mat-category">Tipologia *</label>
+            <select id="mat-category">
+              <option value="Legno">Legno / Compensato</option>
+              <option value="Acrilico">Acrilico / Plexiglass</option>
+              <option value="MDF">MDF / HDF</option>
+              <option value="Pelle">Pelle / Cuoio / Feltro</option>
+              <option value="Carta">Carta / Cartone</option>
+              <option value="Altro">Altro</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="mat-thickness">Spessore (mm) *</label>
+            <input type="number" id="mat-thickness" required min="0.1" step="0.1" value="4">
+          </div>
+          <div class="field">
+            <label for="mat-width">Larghezza lastra (cm) *</label>
+            <input type="number" id="mat-width" required min="1" step="0.1" value="60">
+          </div>
+          <div class="field">
+            <label for="mat-height">Altezza lastra (cm) *</label>
+            <input type="number" id="mat-height" required min="1" step="0.1" value="40">
+          </div>
+          <div class="field">
+            <label for="mat-price">Prezzo acquisto lastra (€) *</label>
+            <input type="number" id="mat-price" required min="0" step="0.01" value="4.50">
+          </div>
+          <div class="field">
+            <label for="mat-markup">Rincaro predefinito (%) *</label>
+            <input type="number" id="mat-markup" required min="0" step="1" value="50">
+          </div>
+          <div class="field">
+            <label for="mat-stock">Giacenza attuale (lastre)</label>
+            <input type="number" id="mat-stock" min="0" step="0.01" value="10">
+          </div>
+          <div class="field">
+            <label for="mat-min-stock">Soglia scorta minima (lastre)</label>
+            <input type="number" id="mat-min-stock" min="0" step="0.5" value="2">
+          </div>
+          <div class="field">
+            <label for="mat-cut-rate">Tariffa Taglio (€/min)</label>
+            <input type="number" id="mat-cut-rate" min="0" step="0.05" value="0.80">
+          </div>
+          <div class="field">
+            <label for="mat-engrave-rate">Tariffa Incisione (€/min)</label>
+            <input type="number" id="mat-engrave-rate" min="0" step="0.05" value="0.60">
+          </div>
+          <div class="field span-2">
+            <label for="mat-notes">Note parametri laser consigliati</label>
+            <input type="text" id="mat-notes" placeholder="Es. Taglio: 18 mm/s 75% · Incisione: 300 mm/s 22%">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-material">Annulla</button>
+          <button type="submit" class="btn btn-primary">Salva Materiale</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL ACQUISTO / CARICO MAGAZZINO ===================== -->
+  <div id="purchase-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="purchase-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="purchase-modal-title">Registra Acquisto / Carico Materiale</h3>
+        <button type="button" class="icon-close" id="btn-close-purchase-modal" aria-label="Chiudi">&times;</button>
+      </div>
+      <form id="purchase-form">
+        <div class="form-grid cols-2">
+          <div class="field span-2">
+            <label for="pur-material">Materiale da caricare *</label>
+            <select id="pur-material" required></select>
+          </div>
+          <div class="field">
+            <label for="pur-date">Data acquisto</label>
+            <input type="date" id="pur-date" required>
+          </div>
+          <div class="field">
+            <label for="pur-supplier">Fornitore / Rif. Fattura</label>
+            <input type="text" id="pur-supplier" placeholder="Es. Leroy Merlin, Brico, Fatt. 123">
+          </div>
+          <div class="field">
+            <label for="pur-qty">Quantità pezzi / pannelli acquistati *</label>
+            <input type="number" id="pur-qty" required min="0.01" step="0.01" value="10">
+          </div>
+          <div class="field">
+            <label for="pur-price-mode">Tipo costo inserito</label>
+            <select id="pur-price-mode">
+              <option value="unit">Prezzo per singolo pannello (€)</option>
+              <option value="total">Costo totale fattura (€)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pur-cut-w">Larghezza tagliata / pannello (cm) *</label>
+            <input type="number" id="pur-cut-w" required min="1" step="0.1" value="60">
+          </div>
+          <div class="field">
+            <label for="pur-cut-h">Altezza tagliata / pannello (cm) *</label>
+            <input type="number" id="pur-cut-h" required min="1" step="0.1" value="40">
+          </div>
+          <div class="field">
+            <label for="pur-cost">Costo d'acquisto (€) *</label>
+            <div class="input-suffix">
+              <input type="number" id="pur-cost" required min="0" step="0.01" value="3.80">
+              <span>€</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pur-update-price">Aggiornamento prezzo lastra standard</label>
+            <select id="pur-update-price">
+              <option value="replace">Aggiorna al nuovo costo equivalente</option>
+              <option value="average">Calcola costo medio ponderato</option>
+              <option value="keep">Mantieni prezzo lastra attuale</option>
+            </select>
+          </div>
+        </div>
+        <div class="info-banner mt-md" id="pur-preview-box">
+          Carico equivalente: <strong>0,00 lastre</strong> (0,00 m²) · Nuovo costo lastra: <strong>€ 0,00</strong>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-purchase">Annulla</button>
+          <button type="submit" class="btn btn-primary">Registra Carico in Magazzino</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL IMPORTA GIACENZA INIZIALE (CSV) ===================== -->
+  <div id="import-stock-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="import-stock-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="import-stock-title">Importa Giacenza Iniziale Magazzino</h3>
+        <button type="button" class="icon-close" id="btn-close-import-stock" aria-label="Chiudi">&times;</button>
+      </div>
+      <p class="card-desc mb-md">
+        Carica un file <strong>.csv</strong> (anche esportato da Excel con punto e virgola <code>;</code> o virgola <code>,</code>) oppure incolla qui sotto le righe del tuo magazzino iniziale per tipologia, colore, spessore, formato e quantità.
+      </p>
+      <div class="backup-actions mb-md">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-download-stock-csv">Scarica Modello CSV (Excel)</button>
+        <label class="btn btn-secondary btn-sm file-btn">
+          Carica File CSV
+          <input type="file" id="input-stock-csv-file" accept=".csv,text/csv,text/plain" hidden>
+        </label>
+      </div>
+      <div class="field">
+        <label for="import-stock-textarea">Dati CSV (una riga per materiale: Nome;Tipologia;Colore;Spessore_mm;Largh_cm;Alt_cm;Prezzo_Acquisto;Rincaro_%;Giacenza_Lastre;Scorta_Min)</label>
+        <textarea id="import-stock-textarea" rows="7" class="textarea-input" placeholder="Legno Pioppo;Legno;Naturale;4;60;40;3.80;60;25;5&#10;Plexiglass Colato;Acrilico;Nero Lucido;3;60;40;11.50;50;12;3&#10;Plexiglass Colato;Acrilico;Bianco Opaco;3;60;40;11.00;50;8;3"></textarea>
+      </div>
+      <div class="field mt-sm">
+        <label class="checkbox-inline">
+          <input type="checkbox" id="import-stock-replace">
+          <span>Sostituisci giacenza se il materiale (Nome + Colore + Spessore) esiste già (altrimenti somma alla giacenza esistente)</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-import-stock">Annulla</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-import-stock">Importa Giacenza in Magazzino</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL CLIENTE ===================== -->
+  <div id="client-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="client-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="client-modal-title">Nuovo Cliente</h3>
+        <button type="button" class="icon-close" id="btn-close-client-modal" aria-label="Chiudi">&times;</button>
+      </div>
+      <form id="client-form">
+        <input type="hidden" id="cli-id">
+        <div class="form-grid cols-2">
+          <div class="field span-2">
+            <label for="cli-name">Nome / Ragione Sociale *</label>
+            <input type="text" id="cli-name" required placeholder="Es. Mario Rossi / Studio Creativo Srl">
+          </div>
+          <div class="field span-2">
+            <label for="cli-address">Indirizzo (Sede Legale)</label>
+            <input type="text" id="cli-address" placeholder="Via, numero civico">
+          </div>
+          <div class="field">
+            <label for="cli-city">Città</label>
+            <input type="text" id="cli-city" placeholder="Città e provincia">
+          </div>
+          <div class="field">
+            <label for="cli-phone">Telefono</label>
+            <input type="text" id="cli-phone" placeholder="Cellulare o fisso">
+          </div>
+          <div class="field">
+            <label for="cli-email">Email</label>
+            <input type="email" id="cli-email" placeholder="cliente@email.it">
+          </div>
+          <div class="field">
+            <label for="cli-vat">P.IVA</label>
+            <input type="text" id="cli-vat" placeholder="Partita IVA">
+          </div>
+          <div class="field">
+            <label for="cli-fiscal">Codice Fiscale</label>
+            <input type="text" id="cli-fiscal" placeholder="Codice Fiscale">
+          </div>
+          <div class="field">
+            <label for="cli-sdi">Codice Univoco (SDI)</label>
+            <input type="text" id="cli-sdi" placeholder="es. 0000000">
+          </div>
+          <div class="field span-2">
+            <label for="cli-destination">Sede di Destinazione della Merce</label>
+            <input type="text" id="cli-destination" placeholder="Indirizzo consegna (se diverso dalla sede legale)">
+          </div>
+          <div class="field span-2">
+            <label for="cli-notes">Note cliente</label>
+            <input type="text" id="cli-notes" placeholder="Preferenze, condizioni pagamento concordate...">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-client">Annulla</button>
+          <button type="submit" class="btn btn-primary">Salva Cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== PRINT SHEET ===================== -->
+  <section id="print-sheet" class="print-only" aria-hidden="true"></section>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Firebase Compat SDK (Cloud Sync Multi-PC / Mobile, fallback automatico offline) -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+  <script defer src="cloud.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

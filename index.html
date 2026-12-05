@@ -284,6 +284,15 @@
                   <span>Acquisto: <strong id="m-buy-total">€ 0,00</strong></span>
                   <span>Con rincaro: <strong id="m-sell-total" class="text-accent">€ 0,00</strong></span>
                 </div>
+
+                <!-- Consigliere Spezzoni / Scarti -->
+                <div class="offcut-advisor" id="calc-offcut-advisor">
+                  <div class="offcut-advisor-head">
+                    <strong>Consiglio Spezzone / Scarto</strong>
+                    <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-clear-selected-offcut">Usa lastra sana</button>
+                  </div>
+                  <div id="calc-offcut-advisor-body" class="offcut-advisor-body"></div>
+                </div>
               </div>
             </div>
 
@@ -1018,8 +1027,9 @@
             <p class="muted">Gestisci giacenze iniziali per tipologia, colore e spessore, registra nuovi acquisti anche tagliati su misura e controlla gli scarichi automatici</p>
           </div>
           <div class="toolbar-actions">
-            <button type="button" class="btn btn-secondary" id="btn-import-stock-open">Importa Giacenza Iniziale (CSV)</button>
-            <button type="button" class="btn btn-success-soft" id="btn-new-purchase">+ Registra Acquisto / Carico</button>
+            <button type="button" class="btn btn-secondary" id="btn-import-stock-open">Importa Giacenza (CSV)</button>
+            <button type="button" class="btn btn-outline-accent" id="btn-new-offcut">+ Carica Scarto / Spezzone</button>
+            <button type="button" class="btn btn-success-soft" id="btn-new-purchase">+ Carica Lastre Sane</button>
             <button type="button" class="btn btn-primary" id="btn-add-material">+ Nuovo Materiale</button>
           </div>
         </div>
@@ -1562,6 +1572,51 @@
           <button type="submit" class="btn btn-primary">Registra Carico in Magazzino</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL SCARTI / SPEZZONI ===================== -->
+  <div id="offcut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="offcut-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="offcut-modal-title">Scarti &amp; Spezzoni Riutilizzabili</h3>
+        <button type="button" class="icon-close" id="btn-close-offcut-modal" aria-label="Chiudi">&times;</button>
+      </div>
+      <p class="card-desc mb-md">Carica gli spezzoni avanzati con le loro misure esatte (cm): nel Calcolatore l'app ti consiglierà automaticamente lo spezzone migliore per evitare di intaccare le lastre sane.</p>
+      <form id="offcut-form" class="sub-panel" style="margin-top:0;margin-bottom:14px;">
+        <div class="form-grid cols-3">
+          <div class="field span-2">
+            <label for="off-material">Materiale *</label>
+            <select id="off-material" required></select>
+          </div>
+          <div class="field">
+            <label for="off-qty">Quantità spezzoni *</label>
+            <input type="number" id="off-qty" required min="1" step="1" value="1">
+          </div>
+          <div class="field">
+            <label for="off-width">Larghezza spezzone (cm) *</label>
+            <input type="number" id="off-width" required min="1" step="0.1" value="25">
+          </div>
+          <div class="field">
+            <label for="off-height">Altezza spezzone (cm) *</label>
+            <input type="number" id="off-height" required min="1" step="0.1" value="20">
+          </div>
+          <div class="field">
+            <label for="off-note">Posizione / Nota</label>
+            <input type="text" id="off-note" placeholder="Es. Scaffale B, angolo sx">
+          </div>
+        </div>
+        <div class="mt-sm" style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi Spezzone</button>
+        </div>
+      </form>
+
+      <h4 style="margin:0 0 8px;font-size:13.5px;">Spezzoni disponibili per questo materiale</h4>
+      <div id="offcut-list-container" class="offcut-modal-list"></div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-done-offcut-modal">Chiudi</button>
+      </div>
     </div>
   </div>
 

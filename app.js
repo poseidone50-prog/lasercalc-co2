@@ -144,6 +144,7 @@
     materialMode: 'area',
     timeScope: 'per-piece',
     editingJobId: null,
+    selectedOffcutId: null,
     quickSelectAfterAdd: false,
     clientModalTarget: 'catalog',
     lastCalculation: null,
@@ -329,8 +330,73 @@
       ...m,
       color: m.color ?? 'Naturale',
       stockSheets: Number.isFinite(parseFloat(m.stockSheets)) ? round3(parseFloat(m.stockSheets)) : 10,
-      minStock: Number.isFinite(parseFloat(m.minStock)) ? round2(parseFloat(m.minStock)) : 2
+      minStock: Number.isFinite(parseFloat(m.minStock)) ? round2(parseFloat(m.minStock)) : 2,
+      offcuts: Array.isArray(m.offcuts)
+        ? m.offcuts
+          .filter((o) => o && num(o.width) > 0 && num(o.height) > 0 && num(o.qty) > 0)
+          .map((o) => ({
+            id: o.id || `off-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            width: round2(num(o.width)),
+            height: round2(num(o.height)),
+            qty: Math.max(1, Math.round(num(o.qty, 1))),
+            note: (o.note || '').trim(),
+            addedAt: o.addedAt || todayISO()
+          }))
+        : []
     };
+  }
+
+  function getMaterialOffcutsCount(mat) {
+    if (!mat || !Array.isArray(mat.offcuts)) return 0;
+    return mat.offcuts.reduce((sum, o) => sum + Math.max(0, Math.round(num(o.qty, 0))), 0);
+  }
+
+  function evaluateOffcutsForJob(mat, pieceW, pieceH, qty) {
+    if (!mat || !Array.isArray(mat.offcuts) || pieceW <= 0 || pieceH <= 0 || qty <= 0) return [];
+    const results = [];
+    mat.offcuts.forEach((o) => {
+      const avail = Math.max(0, Math.round(num(o.qty, 0)));
+      if (avail <= 0) return;
+      const w = num(o.width, 0);
+      const h = num(o.height, 0);
+      if (w <= 0 || h <= 0) return;
+
+      const fitNorm = Math.floor(w / pieceW) * Math.floor(h / pieceH);
+      const fitRot = Math.floor(w / pieceH) * Math.floor(h / pieceW);
+      const perOffcut = Math.max(fitNorm, fitRot);
+      if (perOffcut < 1) return;
+
+      const rotated = fitRot > fitNorm;
+      const offcutsNeeded = Math.ceil(qty / perOffcut);
+      const usableOffcuts = Math.min(avail, offcutsNeeded);
+      const piecesCovered = Math.min(qty, usableOffcuts * perOffcut);
+      const coversAll = piecesCovered >= qty;
+      const usedArea = usableOffcuts * w * h;
+      const piecesArea = piecesCovered * pieceW * pieceH;
+      const utilizationPct = usedArea > 0 ? Math.min(100, Math.round((piecesArea / usedArea) * 100)) : 0;
+      const wasteArea = Math.max(0, usedArea - piecesArea);
+
+      results.push({
+        offcut: o,
+        avail,
+        perOffcut,
+        rotated,
+        offcutsNeeded,
+        usableOffcuts,
+        piecesCovered,
+        coversAll,
+        utilizationPct,
+        wasteArea
+      });
+    });
+
+    // Best-fit: prefers covering all pieces first, then highest utilization / least waste area
+    results.sort((a, b) => {
+      if (a.coversAll !== b.coversAll) return a.coversAll ? -1 : 1;
+      if (b.utilizationPct !== a.utilizationPct) return b.utilizationPct - a.utilizationPct;
+      return a.wasteArea - b.wasteArea;
+    });
+    return results;
   }
 
   function normalizeLoadedJob(j, index) {
@@ -482,11 +548,81 @@
 
   function deductStockForOrder(job) {
     const mat = getMaterialById(job.materialId);
-    const sheetsNeeded = round3(Math.max(0, num(job.sheetsEquivalent, 0)));
-    if (!mat || sheetsNeeded <= 0) {
+    if (!mat) {
       job.stockDeducted = true;
       job.stockDeductedSheets = 0;
-      return { deducted: 0, lowWarning: false, missingMaterial: !mat };
+      return { deducted: 0, lowWarning: false, missingMaterial: true };
+    }
+
+    // 1. If an Offcut / Spezzone was chosen and not yet deducted
+    if (job.selectedOffcutId && !job.stockDeducted) {
+      const offIdx = (mat.offcuts || []).findIndex((o) => o.id === job.selectedOffcutId);
+      if (offIdx >= 0) {
+        const off = mat.offcuts[offIdx];
+        const evals = evaluateOffcutsForJob(mat, num(job.pieceW), num(job.pieceH), Math.max(1, num(job.qty, 1)));
+        const match = evals.find((e) => e.offcut.id === off.id);
+        const qtyToUse = match ? match.usableOffcuts : Math.min(off.qty, 1);
+        const piecesCovered = match ? match.piecesCovered : job.qty;
+        const remainingPieces = Math.max(0, job.qty - piecesCovered);
+
+        off.qty = Math.max(0, off.qty - qtyToUse);
+        if (off.qty <= 0) {
+          mat.offcuts.splice(offIdx, 1);
+        }
+
+        const offAreaM2 = (qtyToUse * off.width * off.height) / 10000;
+        const sheetAreaCm2 = mat.width * mat.height;
+        const equivSheetsUsed = sheetAreaCm2 > 0 ? (qtyToUse * off.width * off.height) / sheetAreaCm2 : 0;
+
+        logStockMovement({
+          type: 'scarico',
+          material: mat,
+          sheetsDelta: -equivSheetsUsed,
+          areaM2: offAreaM2,
+          detail: `Scarico spezzone ${off.width}×${off.height} cm (×${qtyToUse}) · ${piecesCovered} pz ${job.pieceW}×${job.pieceH} cm`,
+          cost: equivSheetsUsed * num(mat.buyPrice),
+          ref: `${job.orderCode || 'Commessa'} · ${job.jobName}`
+        });
+
+        let extraSheetsDeducted = 0;
+        if (remainingPieces > 0 && sheetAreaCm2 > 0) {
+          const extraArea = remainingPieces * num(job.pieceW) * num(job.pieceH) * (1 + num(job.wastePct) / 100);
+          extraSheetsDeducted = round3(extraArea / sheetAreaCm2);
+          mat.stockSheets = round3(Math.max(0, num(mat.stockSheets, 0) - extraSheetsDeducted));
+          logStockMovement({
+            type: 'scarico',
+            material: mat,
+            sheetsDelta: -extraSheetsDeducted,
+            areaM2: extraArea / 10000,
+            detail: `Scarico residuo da lastra sana (${remainingPieces} pz rimanenti)`,
+            cost: extraSheetsDeducted * num(mat.buyPrice),
+            ref: `${job.orderCode || 'Commessa'} · ${job.jobName}`
+          });
+        }
+
+        job.stockDeducted = true;
+        job.stockDeductedSheets = extraSheetsDeducted;
+        job.stockDeductedOffcut = { width: off.width, height: off.height, qty: qtyToUse, note: off.note || '' };
+        job.stockDeductedLabel = `${qtyToUse} spezzon${qtyToUse > 1 ? 'i' : 'e'} ${off.width}×${off.height} cm${extraSheetsDeducted > 0 ? ' + ' + formatNumber(extraSheetsDeducted, 2) + ' lastre' : ''}`;
+
+        saveMaterials();
+        populateMaterialSelect($('calc-material-select').value);
+        return {
+          deducted: extraSheetsDeducted,
+          offcutLabel: job.stockDeductedLabel,
+          remaining: mat.stockSheets,
+          lowWarning: mat.stockSheets <= num(mat.minStock, 0),
+          materialName: materialDisplayName(mat)
+        };
+      }
+    }
+
+    // 2. Standard intact sheet deduction
+    const sheetsNeeded = round3(Math.max(0, num(job.sheetsEquivalent, 0)));
+    if (sheetsNeeded <= 0) {
+      job.stockDeducted = true;
+      job.stockDeductedSheets = 0;
+      return { deducted: 0, lowWarning: false };
     }
 
     const prevStock = round3(num(mat.stockSheets, 0));
@@ -501,6 +637,7 @@
     mat.stockSheets = round3(Math.max(0, prevStock - delta));
     job.stockDeducted = true;
     job.stockDeductedSheets = sheetsNeeded;
+    job.stockDeductedLabel = '';
 
     const sheetM2 = (mat.width * mat.height) / 10000;
     logStockMovement({
@@ -508,7 +645,7 @@
       material: mat,
       sheetsDelta: -delta,
       areaM2: Math.abs(delta) * sheetM2,
-      detail: `${delta > 0 ? 'Scarico' : 'Rettifica'} commessa: ${buildOrderMaterialDetail(job)}`,
+      detail: `${delta > 0 ? 'Scarico lastra sana' : 'Rettifica'} commessa: ${buildOrderMaterialDetail(job)}`,
       cost: Math.abs(delta) * num(mat.buyPrice),
       ref: `${job.orderCode || 'Commessa'} · ${job.jobName}`
     });
@@ -521,21 +658,34 @@
   }
 
   function restoreStockForOrder(job) {
-    if (!job.stockDeducted || num(job.stockDeductedSheets) <= 0) return;
+    if (!job.stockDeducted) return;
     const mat = getMaterialById(job.materialId);
     if (!mat) return;
-    const toRestore = round3(num(job.stockDeductedSheets));
-    mat.stockSheets = round3(num(mat.stockSheets, 0) + toRestore);
-    const sheetM2 = (mat.width * mat.height) / 10000;
-    logStockMovement({
-      type: 'carico',
-      material: mat,
-      sheetsDelta: toRestore,
-      areaM2: toRestore * sheetM2,
-      detail: `Storno eliminazione commessa`,
-      cost: toRestore * num(mat.buyPrice),
-      ref: `${job.orderCode || 'Commessa'} · ${job.jobName}`
-    });
+    if (job.stockDeductedOffcut && num(job.stockDeductedOffcut.qty) > 0) {
+      mat.offcuts = Array.isArray(mat.offcuts) ? mat.offcuts : [];
+      mat.offcuts.unshift({
+        id: `off-${Date.now()}`,
+        width: job.stockDeductedOffcut.width,
+        height: job.stockDeductedOffcut.height,
+        qty: job.stockDeductedOffcut.qty,
+        note: job.stockDeductedOffcut.note || 'Ripristinato da commessa',
+        addedAt: todayISO()
+      });
+    }
+    if (num(job.stockDeductedSheets) > 0) {
+      const toRestore = round3(num(job.stockDeductedSheets));
+      mat.stockSheets = round3(num(mat.stockSheets, 0) + toRestore);
+      const sheetM2 = (mat.width * mat.height) / 10000;
+      logStockMovement({
+        type: 'carico',
+        material: mat,
+        sheetsDelta: toRestore,
+        areaM2: toRestore * sheetM2,
+        detail: `Storno eliminazione commessa`,
+        cost: toRestore * num(mat.buyPrice),
+        ref: `${job.orderCode || 'Commessa'} · ${job.jobName}`
+      });
+    }
     saveMaterials();
     populateMaterialSelect($('calc-material-select').value);
   }
@@ -731,6 +881,9 @@
   function applySelectedMaterialDefaults() {
     const mat = getSelectedMaterial();
     if (!mat) return;
+    if (state.selectedOffcutId && !(mat.offcuts || []).some((o) => o.id === state.selectedOffcutId)) {
+      state.selectedOffcutId = null;
+    }
     $('calc-mat-price').value = mat.buyPrice;
     $('calc-mat-markup').value = mat.markupPct;
     $('cut-rate').value = Number.isFinite(mat.cutRate) ? mat.cutRate : state.settings.defaultCutRate;
@@ -911,6 +1064,7 @@
       materialLabel: materialDisplayName(mat),
       materialCategory: mat ? mat.category : '',
       materialColor: mat ? (mat.color || '') : '',
+      selectedOffcutId: state.materialMode === 'area' ? (state.selectedOffcutId || null) : null,
       sheetW,
       sheetH,
       sheetBuyPrice,
@@ -968,6 +1122,81 @@
     };
   }
 
+  function renderOffcutAdvisor(c, mat) {
+    const body = $('calc-offcut-advisor-body');
+    const clearBtn = $('btn-clear-selected-offcut');
+    if (!body) return;
+
+    if (!mat) {
+      clearBtn.classList.add('hidden');
+      body.innerHTML = '<span class="muted">Seleziona un materiale per verificare gli spezzoni disponibili.</span>';
+      return;
+    }
+
+    const totalOffcuts = getMaterialOffcutsCount(mat);
+    if (c.materialMode !== 'area') {
+      state.selectedOffcutId = null;
+      clearBtn.classList.add('hidden');
+      body.innerHTML = `<span class="muted">Passa alla modalità <strong>Dimensioni pezzo (cm)</strong> per ricevere consigli automatici sugli spezzoni (${totalOffcuts} spezzon${totalOffcuts === 1 ? 'e' : 'i'} in magazzino).</span>`;
+      return;
+    }
+
+    if (totalOffcuts === 0) {
+      state.selectedOffcutId = null;
+      clearBtn.classList.add('hidden');
+      body.innerHTML = `
+        <div class="flex-between">
+          <span class="muted">Nessuno scarto/spezzone caricato per <strong>${escapeHtml(materialDisplayName(mat))}</strong>.</span>
+          <button type="button" class="btn btn-outline-accent btn-sm" id="btn-advisor-add-offcut">+ Carica scarti</button>
+        </div>
+      `;
+      return;
+    }
+
+    const evals = evaluateOffcutsForJob(mat, c.pieceW, c.pieceH, c.qty);
+    if (state.selectedOffcutId && !evals.some((e) => e.offcut.id === state.selectedOffcutId)) {
+      state.selectedOffcutId = null;
+    }
+    clearBtn.classList.toggle('hidden', !state.selectedOffcutId);
+
+    if (evals.length === 0) {
+      body.innerHTML = `
+        <div class="flex-between">
+          <span class="muted">Hai <strong>${totalOffcuts} spezzon${totalOffcuts === 1 ? 'e' : 'i'}</strong> di ${escapeHtml(materialDisplayName(mat))}, ma nessuno è abbastanza grande per <strong>${c.pieceW} × ${c.pieceH} cm</strong> → usa una <strong>lastra sana (${mat.width}×${mat.height} cm)</strong>.</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-advisor-add-offcut">Gestisci scarti</button>
+        </div>
+      `;
+      return;
+    }
+
+    body.innerHTML = evals.slice(0, 3).map((ev, idx) => {
+      const o = ev.offcut;
+      const isBest = idx === 0;
+      const isSelected = state.selectedOffcutId === o.id;
+      const cls = isSelected ? 'selected' : (isBest ? 'best' : '');
+      const coverMsg = ev.coversAll
+        ? `Copre tutti i <strong>${c.qty} pz</strong> (usa ${ev.usableOffcuts} su ${ev.avail} disp.)`
+        : `Copre <strong>${ev.piecesCovered} su ${c.qty} pz</strong> (${ev.avail} disp. — resto da lastra sana)`;
+      return `
+        <div class="offcut-rec ${cls}">
+          <div class="offcut-rec-info">
+            <div>
+              ${isSelected ? '<span class="offcut-tag-selected">Selezionato</span>' : (isBest ? '<span class="offcut-tag-best">Consigliato</span>' : '')}
+              <strong>Spezzone ${o.width} × ${o.height} cm</strong>
+              ${o.note ? `<span class="muted">· ${escapeHtml(o.note)}</span>` : ''}
+            </div>
+            <div class="row-sub">
+              Entrano <strong>${ev.perOffcut} pz</strong>/spezzone${ev.rotated ? ' (ruotato 90°)' : ''} · ${coverMsg} · Utilizzo <strong>${ev.utilizationPct}%</strong>
+            </div>
+          </div>
+          <button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm" data-pick-offcut="${escapeHtml(o.id)}">
+            ${isSelected ? 'In uso ✓' : 'Usa spezzone'}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
   function recalculate() {
     toggleOperationStates();
     const c = computeJob();
@@ -979,17 +1208,30 @@
     $('calc-mat-sheet-info').textContent = `Lastra: ${c.sheetW} × ${c.sheetH} cm (${formatNumber(sheetM2, 2)} m²)`;
     $('calc-mat-unit-preview').textContent = `Vendita lastra (+${c.markupPct}%): ${formatEuro(sheetSell)}`;
 
+    renderOffcutAdvisor(c, mat);
+
     // Stock preview bar
     const stockBar = $('calc-stock-status');
     const curStock = mat ? round3(num(mat.stockSheets, 0)) : 0;
-    const remaining = round3(curStock - c.sheetsEquivalent);
-    $('calc-mat-stock-val').textContent = `${formatNumber(curStock, 2)} lastre (${formatNumber(curStock * sheetM2, 2)} m²)`;
-    $('calc-mat-stock-after').innerHTML = remaining < 0
-      ? `Attenzione: mancano <strong>${formatNumber(Math.abs(remaining), 2)} lastre</strong>`
-      : `Dopo scarico: <strong>${formatNumber(remaining, 2)} lastre</strong>`;
-    stockBar.classList.remove('stock-warn', 'stock-danger');
-    if (remaining < 0) stockBar.classList.add('stock-danger');
-    else if (mat && remaining <= num(mat.minStock, 0)) stockBar.classList.add('stock-warn');
+    const offCount = getMaterialOffcutsCount(mat);
+    const activeOffcut = state.selectedOffcutId && mat
+      ? (mat.offcuts || []).find((o) => o.id === state.selectedOffcutId)
+      : null;
+
+    if (activeOffcut) {
+      $('calc-mat-stock-val').textContent = `Lastre sane: ${formatNumber(curStock, 2)} · Spezzoni: ${offCount} pz`;
+      $('calc-mat-stock-after').innerHTML = `Scarico da <strong>Spezzone ${activeOffcut.width}×${activeOffcut.height} cm</strong> (salvi le lastre sane!)`;
+      stockBar.classList.remove('stock-warn', 'stock-danger');
+    } else {
+      const remaining = round3(curStock - c.sheetsEquivalent);
+      $('calc-mat-stock-val').textContent = `Lastre sane: ${formatNumber(curStock, 2)} (${formatNumber(curStock * sheetM2, 2)} m²)${offCount > 0 ? ' · Scarti: ' + offCount + ' pz' : ''}`;
+      $('calc-mat-stock-after').innerHTML = remaining < 0
+        ? `Attenzione: mancano <strong>${formatNumber(Math.abs(remaining), 2)} lastre</strong>`
+        : `Dopo scarico: <strong>${formatNumber(remaining, 2)} lastre</strong>`;
+      stockBar.classList.remove('stock-warn', 'stock-danger');
+      if (remaining < 0) stockBar.classList.add('stock-danger');
+      else if (mat && remaining <= num(mat.minStock, 0)) stockBar.classList.add('stock-warn');
+    }
 
     $('m-area-total').textContent = `${formatNumber(c.totalAreaCm2, 0)} cm²`;
     $('m-sheets-eq').textContent = `${formatNumber(c.sheetsEquivalent, 2)} lastre`;
@@ -1065,6 +1307,7 @@
 
   function resetCalculator(silent = false) {
     state.editingJobId = null;
+    state.selectedOffcutId = null;
     updateEditingBannerUI();
 
     $('job-name').value = '';
@@ -1192,7 +1435,9 @@
     renderOrders();
 
     let msg = `Passato in Commessa ${job.orderCode}!`;
-    if (res.deducted > 0) {
+    if (res.offcutLabel) {
+      msg += ` Scaricato: ${res.offcutLabel} (${res.materialName}).`;
+    } else if (res.deducted > 0) {
       msg += ` Scaricate ${formatNumber(res.deducted, 2)} lastre di ${res.materialName}.`;
       if (res.lowWarning) msg += ` Attenzione: rimanenza ${formatNumber(res.remaining, 2)} lastre (sotto scorta).`;
     }
@@ -1201,6 +1446,7 @@
 
   function loadJobIntoCalculator(job) {
     state.editingJobId = job.id;
+    state.selectedOffcutId = job.selectedOffcutId || null;
     updateEditingBannerUI();
 
     if (job.materialId && state.materials.some((m) => m.id === job.materialId)) {
@@ -1424,7 +1670,9 @@
         <td>
           <strong>${escapeHtml(job.materialLabel)}</strong><br>
           <span class="row-sub">${job.stockDeducted
-            ? `Scaricato: ${formatNumber(job.stockDeductedSheets, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)`
+            ? (job.stockDeductedLabel
+              ? `Scaricato: ${escapeHtml(job.stockDeductedLabel)}`
+              : `Scaricato: ${formatNumber(job.stockDeductedSheets, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)`)
             : 'Non scaricato'}</span>
         </td>
         <td class="text-center">
@@ -1447,6 +1695,7 @@
         </td>
         <td class="text-right">
           <div class="table-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-o-action="offcut" data-id="${escapeHtml(job.id)}" title="Salva uno spezzone avanzato da questa lavorazione">+ Avanzo</button>
             <button type="button" class="btn btn-secondary btn-sm" data-o-action="edit" data-id="${escapeHtml(job.id)}">Modifica</button>
             <button type="button" class="btn btn-secondary btn-sm" data-o-action="print" data-id="${escapeHtml(job.id)}">Stampa</button>
             <button type="button" class="btn btn-outline-accent btn-sm" data-o-action="contract" data-id="${escapeHtml(job.id)}">${linkedCtr ? 'Apri Contr.' : 'Contratto'}</button>
@@ -1489,7 +1738,9 @@
     const job = state.history.find((j) => j.id === id);
     if (!job) return;
 
-    if (action === 'edit') {
+    if (action === 'offcut') {
+      openOffcutModal(job.materialId, `Avanzo da ${job.orderCode || job.jobName}`);
+    } else if (action === 'edit') {
       loadJobIntoCalculator(job);
     } else if (action === 'print') {
       printQuote(job, 'client');
@@ -2057,6 +2308,14 @@
         const sellSheet = mat.buyPrice * (1 + mat.markupPct / 100);
         const stockState = stockSheets <= 0 ? 'empty' : (stockSheets <= num(mat.minStock, 0) ? 'low' : 'ok');
 
+        const offcuts = Array.isArray(mat.offcuts) ? mat.offcuts : [];
+        const offCount = getMaterialOffcutsCount(mat);
+        const offChipsHtml = offcuts.length > 0
+          ? `<div class="offcut-chips">${offcuts.slice(0, 5).map((o) =>
+              `<span class="offcut-chip">${o.width}×${o.height} cm${o.qty > 1 ? ' ×' + o.qty : ''}</span>`
+            ).join('')}${offcuts.length > 5 ? `<span class="offcut-chip">+${offcuts.length - 5} altri</span>` : ''}</div>`
+          : '';
+
         const card = document.createElement('article');
         card.className = 'material-card';
         card.innerHTML = `
@@ -2073,10 +2332,13 @@
 
           <div class="flex-between">
             <span class="stock-pill ${stockState}">
-              Giacenza: ${formatNumber(stockSheets, 2)} lastre (${formatNumber(stockM2, 2)} m²)
+              Lastre sane: ${formatNumber(stockSheets, 2)} (${formatNumber(stockM2, 2)} m²)
             </span>
-            <small class="muted">Min: ${formatNumber(num(mat.minStock, 0), 1)}</small>
+            <button type="button" class="offcut-pill" data-action="offcuts" data-id="${escapeHtml(mat.id)}" title="Gestisci scarti / spezzoni">
+              ${offCount > 0 ? `Scarti: ${offCount} pz` : '+ Scarti'}
+            </button>
           </div>
+          ${offChipsHtml}
 
           <div class="mat-specs">
             <div>
@@ -2101,7 +2363,7 @@
 
           <div class="mat-card-actions">
             <button type="button" class="btn btn-primary btn-sm" data-action="use" data-id="${escapeHtml(mat.id)}">Calcola</button>
-            <button type="button" class="btn btn-success-soft btn-sm" data-action="buy" data-id="${escapeHtml(mat.id)}">+ Carico</button>
+            <button type="button" class="btn btn-success-soft btn-sm" data-action="buy" data-id="${escapeHtml(mat.id)}">+ Lastre</button>
             <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(mat.id)}">Modifica</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="${escapeHtml(mat.id)}">×</button>
           </div>
@@ -2191,9 +2453,11 @@
 
     const existingIdx = state.materials.findIndex((m) => m.id === id);
     if (existingIdx >= 0) {
+      record.offcuts = Array.isArray(state.materials[existingIdx].offcuts) ? state.materials[existingIdx].offcuts : [];
       state.materials[existingIdx] = record;
       showToast(`Materiale "${materialDisplayName(record)}" aggiornato`);
     } else {
+      record.offcuts = [];
       state.materials.unshift(record);
       if (record.stockSheets > 0) {
         const sheetM2 = (record.width * record.height) / 10000;
@@ -2234,6 +2498,8 @@
       showToast(`Selezionato: ${materialDisplayName(mat)}`);
     } else if (action === 'buy') {
       openPurchaseModal(mat.id);
+    } else if (action === 'offcuts') {
+      openOffcutModal(mat.id);
     } else if (action === 'edit') {
       openMaterialModal(mat, false);
     } else if (action === 'delete') {
@@ -2342,6 +2608,154 @@
     renderMaterialsCatalog();
     closePurchaseModal();
     showToast(`Caricate +${formatNumber(d.equivSheets, 2)} lastre di ${materialDisplayName(d.mat)}`);
+  }
+
+  // ================= Offcuts / Scarti Modal =================
+
+  function populateOffcutMaterialSelect(selectedId) {
+    const sel = $('off-material');
+    if (!sel) return;
+    sel.innerHTML = '';
+    state.materials.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${materialDisplayName(m)} — Lastra ${m.width}×${m.height} cm (${getMaterialOffcutsCount(m)} scarti)`;
+      sel.appendChild(opt);
+    });
+    if (selectedId && state.materials.some((m) => m.id === selectedId)) {
+      sel.value = selectedId;
+    }
+  }
+
+  function renderOffcutModalList() {
+    const mat = getMaterialById($('off-material').value);
+    const container = $('offcut-list-container');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (!mat || !Array.isArray(mat.offcuts) || mat.offcuts.length === 0) {
+      container.innerHTML = '<div class="empty-inline">Nessuno spezzone salvato per questo materiale. Inserisci larghezza e altezza qui sopra e premi <strong>+ Aggiungi Spezzone</strong>.</div>';
+      return;
+    }
+
+    mat.offcuts.forEach((o) => {
+      const areaCm2 = Math.round(o.width * o.height);
+      const row = document.createElement('div');
+      row.className = 'offcut-modal-row';
+      row.innerHTML = `
+        <div>
+          <strong>${o.width} × ${o.height} cm</strong> <span class="muted">(${areaCm2} cm²)</span>
+          ${o.note ? `<br><span class="row-sub">${escapeHtml(o.note)}</span>` : ''}
+        </div>
+        <div class="table-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-off-qty="-1" data-off-id="${escapeHtml(o.id)}">-</button>
+          <strong style="min-width:34px;text-align:center;">×${o.qty}</strong>
+          <button type="button" class="btn btn-secondary btn-sm" data-off-qty="1" data-off-id="${escapeHtml(o.id)}">+</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" data-off-del="${escapeHtml(o.id)}">×</button>
+        </div>
+      `;
+      container.appendChild(row);
+    });
+  }
+
+  function openOffcutModal(materialId = null, prefillNote = '') {
+    populateOffcutMaterialSelect(materialId || $('calc-material-select').value);
+    $('off-qty').value = 1;
+    $('off-width').value = 25;
+    $('off-height').value = 20;
+    $('off-note').value = prefillNote || '';
+    renderOffcutModalList();
+    $('offcut-modal').classList.remove('hidden');
+    $('off-width').focus();
+  }
+
+  function closeOffcutModal() {
+    $('offcut-modal').classList.add('hidden');
+  }
+
+  function handleOffcutFormSubmit(e) {
+    e.preventDefault();
+    const mat = getMaterialById($('off-material').value);
+    if (!mat) return;
+    const width = round2(Math.max(1, num($('off-width').value, 0)));
+    const height = round2(Math.max(1, num($('off-height').value, 0)));
+    const qty = Math.max(1, Math.round(num($('off-qty').value, 1)));
+    const note = $('off-note').value.trim();
+
+    mat.offcuts = Array.isArray(mat.offcuts) ? mat.offcuts : [];
+    const existing = mat.offcuts.find((o) =>
+      Math.abs(o.width - width) < 0.05 &&
+      Math.abs(o.height - height) < 0.05 &&
+      (o.note || '').toLowerCase() === note.toLowerCase()
+    );
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      mat.offcuts.unshift({
+        id: `off-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        width,
+        height,
+        qty,
+        note,
+        addedAt: todayISO()
+      });
+    }
+
+    const sheetArea = mat.width * mat.height;
+    const equivSheets = sheetArea > 0 ? (qty * width * height) / sheetArea : 0;
+    logStockMovement({
+      type: 'carico',
+      material: mat,
+      sheetsDelta: equivSheets,
+      areaM2: (qty * width * height) / 10000,
+      detail: `Carico scarto/spezzone ${width}×${height} cm (×${qty})${note ? ' · ' + note : ''}`,
+      cost: 0,
+      ref: 'Scarti / Spezzoni'
+    });
+
+    saveMaterials();
+    populateOffcutMaterialSelect(mat.id);
+    renderOffcutModalList();
+    renderMaterialsCatalog();
+    recalculate();
+    $('off-note').value = '';
+    showToast(`Aggiunto spezzone ${width}×${height} cm (×${qty}) a ${materialDisplayName(mat)}`);
+  }
+
+  function handleOffcutListAction(e) {
+    const mat = getMaterialById($('off-material').value);
+    if (!mat || !Array.isArray(mat.offcuts)) return;
+
+    const delBtn = e.target.closest('button[data-off-del]');
+    if (delBtn) {
+      const id = delBtn.dataset.offDel;
+      mat.offcuts = mat.offcuts.filter((o) => o.id !== id);
+      if (state.selectedOffcutId === id) state.selectedOffcutId = null;
+      saveMaterials();
+      populateOffcutMaterialSelect(mat.id);
+      renderOffcutModalList();
+      renderMaterialsCatalog();
+      recalculate();
+      return;
+    }
+
+    const qtyBtn = e.target.closest('button[data-off-qty]');
+    if (qtyBtn) {
+      const id = qtyBtn.dataset.offId;
+      const delta = parseInt(qtyBtn.dataset.offQty, 10);
+      const off = mat.offcuts.find((o) => o.id === id);
+      if (!off) return;
+      off.qty += delta;
+      if (off.qty <= 0) {
+        mat.offcuts = mat.offcuts.filter((o) => o.id !== id);
+        if (state.selectedOffcutId === id) state.selectedOffcutId = null;
+      }
+      saveMaterials();
+      populateOffcutMaterialSelect(mat.id);
+      renderOffcutModalList();
+      renderMaterialsCatalog();
+      recalculate();
+    }
   }
 
   // ================= Import Initial Stock (CSV / Excel) =================
@@ -3569,9 +3983,37 @@
       }
     });
 
-    // Magazzino Materiali & Acquisti & Import CSV
+    // Magazzino Materiali & Acquisti & Scarti & Import CSV
     $('btn-add-material').addEventListener('click', () => openMaterialModal(null, false));
     $('btn-new-purchase').addEventListener('click', () => openPurchaseModal(null));
+    $('btn-new-offcut').addEventListener('click', () => openOffcutModal(null));
+    $('off-material').addEventListener('change', renderOffcutModalList);
+    $('offcut-form').addEventListener('submit', handleOffcutFormSubmit);
+    $('offcut-list-container').addEventListener('click', handleOffcutListAction);
+    $('btn-close-offcut-modal').addEventListener('click', closeOffcutModal);
+    $('btn-done-offcut-modal').addEventListener('click', closeOffcutModal);
+    $('offcut-modal').addEventListener('click', (e) => { if (e.target === $('offcut-modal')) closeOffcutModal(); });
+
+    // Offcut Advisor inside Calculator
+    $('calc-offcut-advisor-body').addEventListener('click', (e) => {
+      const addBtn = e.target.closest('#btn-advisor-add-offcut');
+      if (addBtn) {
+        openOffcutModal($('calc-material-select').value);
+        return;
+      }
+      const pickBtn = e.target.closest('button[data-pick-offcut]');
+      if (pickBtn) {
+        const oid = pickBtn.dataset.pickOffcut;
+        state.selectedOffcutId = state.selectedOffcutId === oid ? null : oid;
+        recalculate();
+        showToast(state.selectedOffcutId ? 'Spezzone selezionato: al passaggio in Commessa verrà scaricato questo scarto' : 'Tornato in modalità lastra sana');
+      }
+    });
+    $('btn-clear-selected-offcut').addEventListener('click', () => {
+      state.selectedOffcutId = null;
+      recalculate();
+      showToast('Modalità lastra sana ripristinata');
+    });
     $('mat-filter-category').addEventListener('change', renderMaterialsCatalog);
     $('mat-filter-stock').addEventListener('change', renderMaterialsCatalog);
     $('material-search').addEventListener('input', renderMaterialsCatalog);
@@ -3651,6 +4093,7 @@
         closeMaterialModal();
         closeClientModal();
         closePurchaseModal();
+        closeOffcutModal();
         $('import-stock-modal').classList.add('hidden');
       }
     });

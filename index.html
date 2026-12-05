@@ -32,7 +32,7 @@
   <div class="app-shell">
     <!-- Top Header / Navigation -->
     <header class="topbar no-print">
-      <div class="brand">
+      <div class="brand" id="brand-home-btn" title="Torna alla schermata iniziale" style="cursor:pointer;">
         <div class="brand-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2v6"/>
@@ -55,7 +55,11 @@
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="Sezioni principali">
-        <button class="nav-tab active" data-tab="calculator" role="tab" aria-selected="true">
+        <button class="nav-tab active" data-tab="home" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Home</span>
+        </button>
+        <button class="nav-tab" data-tab="calculator" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
           <span>Calcolatore</span>
         </button>
@@ -97,8 +101,110 @@
     </header>
 
     <main class="main-content">
+      <!-- ===================== TAB 0: HOME / SCHERMATA INIZIALE ===================== -->
+      <section id="tab-home" class="tab-panel active">
+        <div class="home-hero">
+          <img src="hero-sogniincisi.jpg" alt="Laboratorio Laser CO2 SogniIncisi" class="home-hero-img">
+          <div class="home-hero-overlay"></div>
+          <div class="home-hero-content">
+            <span class="home-eyebrow">LABORATORIO LASER CO2</span>
+            <h2 class="home-title">SogniIncisi</h2>
+            <p class="home-lead">Calcola le tue lavorazioni su legno, plexiglass e altri materiali, gestisci scarti, preventivi, commesse e clienti in un unico posto.</p>
+            <div class="home-hero-actions">
+              <button type="button" class="btn btn-primary btn-lg" data-home-go="calculator">+ Nuovo Calcolo</button>
+              <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="materials">Magazzino &amp; Scarti</button>
+              <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="reports">Resoconto &amp; Debiti</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-section-head">
+          <h3>Cosa vuoi fare adesso?</h3>
+          <span class="muted">Scegli una sezione per iniziare subito</span>
+        </div>
+
+        <div class="home-cards-grid">
+          <button type="button" class="home-action-card" data-home-go="calculator">
+            <div class="home-card-icon ic-cut">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Nuovo Calcolo / Preventivo</strong>
+              <span>Materiale, rincaro, taglio, incisione, montaggio e consiglio spezzone</span>
+            </div>
+            <span class="home-card-metric">Calcolatore →</span>
+          </button>
+
+          <button type="button" class="home-action-card" data-home-go="quotes">
+            <div class="home-card-icon ic-mat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Preventivi in Attesa</strong>
+              <span>Modifica, stampa o fai passare in commessa con scarico materiale</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-quotes">0 preventivi</span>
+          </button>
+
+          <button type="button" class="home-action-card" data-home-go="orders">
+            <div class="home-card-icon ic-engrave">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Commesse</strong>
+              <span>Lavori confermati con spunte Consegnato, Pagato e scarico scarti</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-orders">0 commesse</span>
+          </button>
+
+          <button type="button" class="home-action-card" data-home-go="materials">
+            <div class="home-card-icon ic-mat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Magazzino &amp; Scarti</strong>
+              <span>Lastre sane, spezzoni riutilizzabili, carichi su misura e import CSV</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-stock">0 lastre · 0 scarti</span>
+          </button>
+
+          <button type="button" class="home-action-card" data-home-go="clients">
+            <div class="home-card-icon ic-assembly">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Anagrafica Clienti</strong>
+              <span>Rubrica completa stile Apollo Events con storico lavori e debiti</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-clients">0 clienti</span>
+          </button>
+
+          <button type="button" class="home-action-card" data-home-go="contracts">
+            <div class="home-card-icon ic-assembly">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 15l2 2 4-4"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Contratti</strong>
+              <span>Contratti di lavorazione con acconti multipli e stampa PDF a colori</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-contracts">0 contratti</span>
+          </button>
+
+          <button type="button" class="home-action-card home-card-highlight" data-home-go="reports">
+            <div class="home-card-icon ic-danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </div>
+            <div class="home-card-body">
+              <strong>Resoconto, Grafici &amp; Debitori</strong>
+              <span>Cerca per mese, anno, cliente o debitore e guarda i grafici di lavoro</span>
+            </div>
+            <span class="home-card-metric" id="home-metric-debts">Nessun debito</span>
+          </button>
+        </div>
+      </section>
+
       <!-- ===================== TAB 1: CALCOLATORE ===================== -->
-      <section id="tab-calculator" class="tab-panel active">
+      <section id="tab-calculator" class="tab-panel">
         <!-- Banner modalità modifica preventivo/commessa esistente -->
         <div id="editing-job-banner" class="edit-banner hidden">
           <div>

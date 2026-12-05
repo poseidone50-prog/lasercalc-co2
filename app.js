@@ -781,6 +781,33 @@
     const badge = $('nav-debts-count');
     badge.textContent = openDebts.length;
     badge.classList.toggle('hidden', openDebts.length === 0);
+
+    // Update Home quick-action live metrics
+    const hQuotes = $('home-metric-quotes');
+    const hOrders = $('home-metric-orders');
+    const hStock = $('home-metric-stock');
+    const hClients = $('home-metric-clients');
+    const hContracts = $('home-metric-contracts');
+    const hDebts = $('home-metric-debts');
+    if (hQuotes) hQuotes.textContent = `${quotesCount} preventiv${quotesCount === 1 ? 'o' : 'i'}`;
+    if (hOrders) {
+      const undeliv = state.history.filter((j) => j.stage === 'commessa' && !j.delivered).length;
+      hOrders.textContent = `${ordersCount} commess${ordersCount === 1 ? 'a' : 'e'}${undeliv > 0 ? ' · ' + undeliv + ' da consegnare' : ''}`;
+    }
+    if (hStock) {
+      const totSheets = state.materials.reduce((s, m) => s + num(m.stockSheets, 0), 0);
+      const totOff = state.materials.reduce((s, m) => s + getMaterialOffcutsCount(m), 0);
+      hStock.textContent = `${formatNumber(totSheets, 1)} lastre · ${totOff} scarti`;
+    }
+    if (hClients) hClients.textContent = `${state.clients.length} client${state.clients.length === 1 ? 'e' : 'i'}`;
+    if (hContracts) hContracts.textContent = `${state.contracts.length} contratt${state.contracts.length === 1 ? 'o' : 'i'}`;
+    if (hDebts) {
+      const totDebt = round2(openDebts.reduce((s, e) => s + e.balance, 0));
+      hDebts.textContent = totDebt > 0.009
+        ? `Da riscuotere: ${formatEuro(totDebt)} (${openDebts.length})`
+        : 'Tutti i conti saldati ✓';
+      hDebts.style.color = totDebt > 0.009 ? 'var(--danger)' : 'var(--success)';
+    }
   }
 
   // ================= Navigation =================
@@ -3801,6 +3828,18 @@
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+
+    // Home quick-action buttons & Brand click -> Home
+    document.querySelectorAll('[data-home-go]').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.homeGo));
+    });
+    const brandHome = $('brand-home-btn');
+    if (brandHome) {
+      brandHome.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        switchTab('home');
+      });
+    }
 
     // Calculator live inputs
     const calcInputIds = [

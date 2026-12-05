@@ -2180,7 +2180,9 @@ strong, .op-subtotal, .data-table td, .stat-card strong, .summary-card strong {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: radial-gradient(circle at top, #282e37 0%, #14171c 100%);
+  background:
+    linear-gradient(135deg, rgba(20, 23, 28, 0.84) 0%, rgba(20, 23, 28, 0.72) 100%),
+    url("hero-sogniincisi.jpg") center / cover no-repeat;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -2451,4 +2453,206 @@ strong, .op-subtotal, .data-table td, .stat-card strong, .summary-card strong {
   padding: 2px 7px;
   border-radius: 6px;
   color: var(--ink-muted);
+}
+
+/* =========================================================
+   Home / Welcome Screen (SogniIncisi)
+   ========================================================= */
+
+.home-hero {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 18px 44px rgba(20, 24, 31, 0.16);
+  border: 1px solid var(--border);
+  background: #1a1d21;
+}
+
+.home-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.home-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(17, 20, 25, 0.90) 0%,
+    rgba(17, 20, 25, 0.72) 42%,
+    rgba(17, 20, 25, 0.14) 78%,
+    rgba(17, 20, 25, 0.04) 100%
+  );
+}
+
+.home-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 540px;
+  padding: 40px 42px;
+  color: #ffffff;
+}
+
+.home-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ff9c6e;
+  background: rgba(217, 93, 36, 0.22);
+  border: 1px solid rgba(255, 156, 110, 0.35);
+  padding: 4px 10px;
+  border-radius: 99px;
+  margin-bottom: 12px;
+}
+
+.home-title {
+  margin: 0 0 10px;
+  font-size: 42px;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.home-lead {
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(241, 245, 249, 0.90);
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-hero-glass {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+}
+
+.btn-hero-glass:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.home-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 26px 0 14px;
+  flex-wrap: wrap;
+}
+
+.home-section-head h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.home-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.home-action-card {
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.home-action-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.home-card-highlight {
+  border-color: rgba(217, 93, 36, 0.35);
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf6 100%);
+}
+
+.home-card-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+
+.home-card-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ic-cut { background: var(--cut-soft); color: var(--cut-color); }
+.ic-mat { background: var(--mat-soft); color: var(--mat-color); }
+.ic-engrave { background: var(--engrave-soft); color: var(--engrave-color); }
+.ic-assembly { background: var(--assembly-soft); color: var(--assembly-color); }
+.ic-danger { background: var(--danger-soft); color: var(--danger); }
+
+.home-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-card-body strong {
+  font-size: 15.5px;
+  color: var(--ink);
+}
+
+.home-card-body span {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.home-card-metric {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .home-hero {
+    min-height: 300px;
+  }
+  .home-hero-overlay {
+    background: linear-gradient(
+      180deg,
+      rgba(17, 20, 25, 0.65) 0%,
+      rgba(17, 20, 25, 0.88) 100%
+    );
+  }
+  .home-hero-content {
+    padding: 26px 22px;
+  }
+  .home-title {
+    font-size: 32px;
+  }
 }

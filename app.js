@@ -15,7 +15,7 @@
   };
 
   const DEFAULT_SETTINGS = {
-    shopName: 'Laboratorio Laser CO2',
+    shopName: 'SogniIncisi',
     shopSubtitle: 'Taglio Laser CO2 · Incisioni Personalizzate · Artigianato',
     shopDetails: '',
     powerW: 1200,
@@ -355,6 +355,9 @@
       const savedSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings));
       if (savedSettings && typeof savedSettings === 'object') {
         state.settings = { ...DEFAULT_SETTINGS, ...savedSettings };
+        if (state.settings.shopName === 'Laboratorio Laser CO2') {
+          state.settings.shopName = 'SogniIncisi';
+        }
       }
     } catch (_) {
       state.settings = { ...DEFAULT_SETTINGS };
@@ -2355,7 +2358,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'modello-giacenza-laser-co2.csv';
+    a.download = 'modello-giacenza-sogniincisi.csv';
     a.click();
     URL.revokeObjectURL(url);
     showToast('Modello CSV scaricato (apribile con Excel)');
@@ -2978,7 +2981,7 @@
   function printQuote(job, mode = 'client') {
     const isInternal = mode === 'internal';
     const isOrder = job.stage === 'commessa';
-    const shop = state.settings.shopName || 'Laboratorio Laser CO2';
+    const shop = state.settings.shopName || 'SogniIncisi';
     const sheet = $('print-sheet');
     const cli = getClientById(job.clientId);
     const paidAmt = getJobPaidAmount(job);
@@ -3106,7 +3109,7 @@
   function printContractColor(ctr) {
     const t = computeContractTotals(ctr);
     const c = ctr.customer || {};
-    const shop = state.settings.shopName || 'Laboratorio Laser CO2';
+    const shop = state.settings.shopName || 'SogniIncisi';
     const subtitle = state.settings.shopSubtitle || 'Taglio Laser CO2 · Incisioni Personalizzate';
     const sheet = $('print-sheet');
 
@@ -3216,7 +3219,7 @@
         <div class="print-contract-bar"><div class="bar-left"></div><div class="bar-right"></div></div>
         <div class="print-header">
           <div>
-            <h1>${escapeHtml(state.settings.shopName || 'Laboratorio Laser CO2')}</h1>
+            <h1>${escapeHtml(state.settings.shopName || 'SogniIncisi')}</h1>
             <div>RESOCONTO CONTABILE, GRAFICI E DEBITI CLIENTI</div>
           </div>
           <div style="text-align:right;">
@@ -3286,7 +3289,7 @@
 
   function handleSaveSettings() {
     state.settings = {
-      shopName: $('set-shop-name').value.trim() || 'Laboratorio Laser CO2',
+      shopName: $('set-shop-name').value.trim() || 'SogniIncisi',
       shopSubtitle: $('set-shop-subtitle').value.trim() || 'Taglio Laser CO2 · Incisioni Personalizzate',
       shopDetails: $('set-shop-details').value.trim(),
       powerW: Math.max(0, num($('set-power-w').value, 1200)),
@@ -3306,7 +3309,7 @@
 
   function exportBackup() {
     const payload = {
-      app: 'LaserCalc CO2',
+      app: 'SogniIncisi',
       version: 3,
       exportedAt: new Date().toISOString(),
       settings: state.settings,
@@ -3320,7 +3323,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lasercalc-co2-backup-${todayISO()}.json`;
+    a.download = `sogniincisi-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Backup completo esportato (.json)');

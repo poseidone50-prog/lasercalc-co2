@@ -2230,28 +2230,19 @@
               <td>
                 <div class="mat-row-name">
                   <strong>${escapeHtml(mat.name)}</strong>
+                  <span class="mat-thickness-badge">${formatNumber(mat.thickness, mat.thickness % 1 === 0 ? 0 : 1)} mm</span>
                   ${mat.color ? `<span class="mat-color-tag">${escapeHtml(mat.color)}</span>` : ''}
                 </div>
                 ${mat.notes ? `<span class="mat-row-notes">${escapeHtml(mat.notes)}</span>` : ''}
               </td>
               <td>
-                <span class="mat-thickness-badge">${formatNumber(mat.thickness, mat.thickness % 1 === 0 ? 0 : 1)} mm</span>
-              </td>
-              <td>
-                <strong>${mat.width} × ${mat.height} cm</strong><br>
-                <span class="row-sub">${formatNumber(sheetM2, 2)} m²/foglio</span>
-              </td>
-              <td>
-                <strong>${formatEuro(mat.buyPrice)}</strong> <span class="row-sub">(+${mat.markupPct}%)</span><br>
-                <span class="row-sub">Vendita: ${formatEuro(sellSheet)}</span>
-              </td>
-              <td>
-                <span class="row-sub">Taglio: <strong>${formatEuro(mat.cutRate)}/m</strong></span><br>
-                <span class="row-sub">Incis.: <strong>${formatEuro(mat.engraveRate)}/m</strong></span>
+                <strong>${mat.width} × ${mat.height} cm</strong>
+                <span class="row-sub"> · Acq. <strong>${formatEuro(mat.buyPrice)}</strong> (+${mat.markupPct}% → ${formatEuro(sellSheet)})</span><br>
+                <span class="row-sub">Taglio ${formatEuro(mat.cutRate)}/m · Incis. ${formatEuro(mat.engraveRate)}/m</span>
               </td>
               <td>
                 <span class="stock-pill ${stockState}">${formatSheetsCount(stockSheets)} fogli</span><br>
-                <span class="row-sub">${formatNumber(stockM2, 2)} m² · Min: ${formatSheetsCount(num(mat.minStock, 0))}</span>
+                <span class="row-sub">${formatNumber(stockM2, 2)} m² · Min ${formatSheetsCount(num(mat.minStock, 0))}</span>
               </td>
               <td class="text-right">
                 <div class="mat-row-actions">
@@ -2287,11 +2278,8 @@
             <table class="data-table mat-row-table">
               <thead>
                 <tr>
-                  <th>Materiale / Colore</th>
-                  <th>Spessore</th>
-                  <th>Dimensione</th>
-                  <th>Acquisto / Vendita</th>
-                  <th>Tariffe Laser</th>
+                  <th>Articolo / Spessore / Colore</th>
+                  <th>Formato, Prezzi &amp; Laser</th>
                   <th>Giacenza</th>
                   <th class="text-right">Azioni</th>
                 </tr>

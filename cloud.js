@@ -228,9 +228,67 @@
     }
   }
 
+  // ================= PWA Install & Service Worker (come Titan Gym) =================
+
+  let deferredInstallPrompt = null;
+
+  function setupPwaInstall() {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const homeBtn = document.getElementById('btn-install-pwa-home');
+    const setBtn = document.getElementById('btn-install-pwa-settings');
+    const helpEl = document.getElementById('pwa-install-help');
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone) {
+      if (homeBtn) homeBtn.classList.add('hidden');
+      if (setBtn) {
+        setBtn.textContent = 'App già installata ✓';
+        setBtn.disabled = true;
+      }
+      if (helpEl) helpEl.textContent = 'Stai già usando SogniIncisi come applicazione installata su questo dispositivo!';
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (helpEl) helpEl.textContent = 'Questo dispositivo supporta l’installazione diretta: clicca "Installa App" per aggiungerla al Desktop e al menu Start!';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      if (homeBtn) homeBtn.classList.add('hidden');
+      if (setBtn) {
+        setBtn.textContent = 'App installata ✓';
+        setBtn.disabled = true;
+      }
+      if (hooks.onToast) hooks.onToast('SogniIncisi installata sul dispositivo!');
+    });
+
+    const triggerInstall = async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } catch (_) {}
+        deferredInstallPrompt = null;
+      } else {
+        const msg = 'Apri https://sogniincisi.vercel.app in Chrome o Edge e clicca l’icona di installazione nella barra indirizzi (o Menu ⋮ → Trasmetti, salva e condividi → Installa pagina come app).';
+        if (hooks.onToast) hooks.onToast(msg);
+        else alert(msg);
+      }
+    };
+
+    if (homeBtn) homeBtn.addEventListener('click', triggerInstall);
+    if (setBtn) setBtn.addEventListener('click', triggerInstall);
+  }
+
   function init(config) {
     hooks = { ...hooks, ...config };
     setupAuthUI();
+    setupPwaInstall();
 
     const cloudBtn = document.getElementById('cloud-status-btn');
     if (cloudBtn) {

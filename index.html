@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SogniIncisi — Preventivi, Commesse, Magazzino, Clienti e Grafici</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#1a1d21">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SogniIncisi">
@@ -114,6 +115,7 @@
               <button type="button" class="btn btn-primary btn-lg" data-home-go="calculator">+ Nuovo Calcolo</button>
               <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="materials">Magazzino Fogli</button>
               <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="reports">Resoconto &amp; Debiti</button>
+              <button type="button" class="btn btn-hero-glass btn-lg" id="btn-install-pwa-home">Installa App sul PC</button>
             </div>
           </div>
         </div>
@@ -1522,9 +1524,10 @@
           </div>
 
           <div class="card span-2-desktop">
-            <h3>Backup Completo &amp; Sincronizzazione</h3>
-            <p class="card-desc mb-md">Esporta o importa in un unico file JSON tutto il gestionale: magazzino materiali, movimenti, clienti, preventivi, commesse, contratti e impostazioni.</p>
+            <h3>Installa App su PC / Smartphone &amp; Backup Completo</h3>
+            <p class="card-desc mb-md" id="pwa-install-help">Puoi installare SogniIncisi come applicazione sul desktop del PC (o sullo smartphone) esattamente come Titan Gym, e fare backup completi in JSON.</p>
             <div class="backup-actions">
+              <button type="button" class="btn btn-primary" id="btn-install-pwa-settings">Installa App su questo dispositivo</button>
               <button type="button" class="btn btn-secondary" id="btn-export-json">Esporta Backup Completo (.json)</button>
               <label class="btn btn-secondary file-btn">
                 Importa Backup (.json)

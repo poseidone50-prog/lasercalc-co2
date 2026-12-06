@@ -1,16 +1,23 @@
 {
   "name": "SogniIncisi — Gestionale Laser CO2",
   "short_name": "SogniIncisi",
-  "description": "Preventivi, Commesse, Magazzino Materiali, Clienti, Contratti e Resoconti per SogniIncisi",
-  "start_url": "/",
+  "description": "Preventivi, Commesse, Magazzino Fogli, Clienti, Contratti e Resoconti per SogniIncisi",
+  "start_url": "./index.html",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f6f5f1",
   "theme_color": "#1a1d21",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

@@ -2177,68 +2177,130 @@
     });
 
     if (filtered.length === 0) {
-      container.innerHTML = `<div class="card" style="grid-column: 1 / -1; text-align:center; padding:32px;">
+      container.innerHTML = `<div class="card" style="text-align:center; padding:32px;">
         <p class="muted">Nessun materiale trovato con i filtri attuali.</p>
       </div>`;
     } else {
-      filtered.forEach((mat) => {
-        const sheetM2 = (mat.width * mat.height) / 10000;
-        const stockSheets = num(mat.stockSheets, 0);
-        const stockM2 = stockSheets * sheetM2;
-        const sellSheet = mat.buyPrice * (1 + mat.markupPct / 100);
-        const stockState = stockSheets <= 0 ? 'empty' : (stockSheets <= num(mat.minStock, 0) ? 'low' : 'ok');
+      const CATEGORY_META = {
+        Legno: { label: 'Legno / Compensato', dot: 'dot-cat-legno', order: 1 },
+        Acrilico: { label: 'Acrilico / Plexiglass', dot: 'dot-cat-acrilico', order: 2 },
+        MDF: { label: 'MDF / HDF', dot: 'dot-cat-mdf', order: 3 },
+        Pelle: { label: 'Pelle / Cuoio / Feltro', dot: 'dot-cat-pelle', order: 4 },
+        Carta: { label: 'Carta / Cartone', dot: 'dot-cat-carta', order: 5 },
+        Altro: { label: 'Altro', dot: 'dot-cat-altro', order: 6 }
+      };
 
-        const card = document.createElement('article');
-        card.className = 'material-card';
-        card.innerHTML = `
-          <div class="mat-card-top">
-            <div>
-              <div class="mat-tags-row">
-                <span class="mat-cat-tag">${escapeHtml(mat.category || 'Materiale')}</span>
-                ${mat.color ? `<span class="mat-color-tag">${escapeHtml(mat.color)}</span>` : ''}
-              </div>
-              <h3 class="mat-card-title">${escapeHtml(mat.name)}</h3>
+      const groups = new Map();
+      filtered.forEach((m) => {
+        const cat = m.category || 'Altro';
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(m);
+      });
+
+      const sortedCats = [...groups.keys()].sort((a, b) => {
+        const oa = CATEGORY_META[a]?.order ?? 99;
+        const ob = CATEGORY_META[b]?.order ?? 99;
+        if (oa !== ob) return oa - ob;
+        return a.localeCompare(b, 'it');
+      });
+
+      sortedCats.forEach((cat) => {
+        const meta = CATEGORY_META[cat] || { label: cat, dot: 'dot-cat-altro' };
+        const items = groups.get(cat).sort((a, b) => {
+          const nCmp = (a.name || '').localeCompare(b.name || '', 'it');
+          if (nCmp !== 0) return nCmp;
+          const cCmp = (a.color || '').localeCompare(b.color || '', 'it');
+          if (cCmp !== 0) return cCmp;
+          return num(a.thickness) - num(b.thickness);
+        });
+
+        const groupSheets = items.reduce((s, m) => s + num(m.stockSheets, 0), 0);
+        const groupValue = items.reduce((s, m) => s + num(m.stockSheets, 0) * num(m.buyPrice, 0), 0);
+        const groupLow = items.filter((m) => num(m.stockSheets, 0) <= num(m.minStock, 0)).length;
+
+        const rowsHtml = items.map((mat) => {
+          const sheetM2 = (mat.width * mat.height) / 10000;
+          const stockSheets = num(mat.stockSheets, 0);
+          const stockM2 = stockSheets * sheetM2;
+          const sellSheet = mat.buyPrice * (1 + mat.markupPct / 100);
+          const stockState = stockSheets <= 0 ? 'empty' : (stockSheets <= num(mat.minStock, 0) ? 'low' : 'ok');
+
+          return `
+            <tr>
+              <td>
+                <div class="mat-row-name">
+                  <strong>${escapeHtml(mat.name)}</strong>
+                  ${mat.color ? `<span class="mat-color-tag">${escapeHtml(mat.color)}</span>` : ''}
+                </div>
+                ${mat.notes ? `<span class="mat-row-notes">${escapeHtml(mat.notes)}</span>` : ''}
+              </td>
+              <td>
+                <span class="mat-thickness-badge">${formatNumber(mat.thickness, mat.thickness % 1 === 0 ? 0 : 1)} mm</span>
+              </td>
+              <td>
+                <strong>${mat.width} × ${mat.height} cm</strong><br>
+                <span class="row-sub">${formatNumber(sheetM2, 2)} m²/foglio</span>
+              </td>
+              <td>
+                <strong>${formatEuro(mat.buyPrice)}</strong> <span class="row-sub">(+${mat.markupPct}%)</span><br>
+                <span class="row-sub">Vendita: ${formatEuro(sellSheet)}</span>
+              </td>
+              <td>
+                <span class="row-sub">Taglio: <strong>${formatEuro(mat.cutRate)}/m</strong></span><br>
+                <span class="row-sub">Incis.: <strong>${formatEuro(mat.engraveRate)}/m</strong></span>
+              </td>
+              <td>
+                <span class="stock-pill ${stockState}">${formatSheetsCount(stockSheets)} fogli</span><br>
+                <span class="row-sub">${formatNumber(stockM2, 2)} m² · Min: ${formatSheetsCount(num(mat.minStock, 0))}</span>
+              </td>
+              <td class="text-right">
+                <div class="mat-row-actions">
+                  <button type="button" class="btn btn-success-soft btn-sm" data-action="buy" data-id="${escapeHtml(mat.id)}" title="Carica nuovi fogli">+ Carica</button>
+                  <button type="button" class="btn btn-outline-accent btn-sm" data-action="unload1" data-id="${escapeHtml(mat.id)}" title="Scarica 1 foglio intero">-1 Foglio</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-action="use" data-id="${escapeHtml(mat.id)}">Calcola</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(mat.id)}">Modifica</button>
+                  <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="${escapeHtml(mat.id)}" title="Elimina materiale">×</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        const section = document.createElement('section');
+        section.className = 'mat-group-card';
+        section.innerHTML = `
+          <div class="mat-group-header">
+            <div class="mat-group-title-wrap">
+              <span class="mat-group-dot ${meta.dot}"></span>
+              <h3>${escapeHtml(meta.label)}</h3>
             </div>
-            <span class="mat-thickness-badge">${formatNumber(mat.thickness, mat.thickness % 1 === 0 ? 0 : 1)} mm</span>
+            <div class="mat-group-summary">
+              <span><strong>${items.length}</strong> articol${items.length === 1 ? 'o' : 'i'}</span>
+              <span>·</span>
+              <span><strong>${formatSheetsCount(groupSheets)}</strong> fogli</span>
+              <span>·</span>
+              <span>Valore: <strong>${formatEuro(groupValue)}</strong></span>
+              ${groupLow > 0 ? `<span class="stock-pill low">${groupLow} sotto scorta</span>` : ''}
+            </div>
           </div>
-
-          <div class="flex-between">
-            <span class="stock-pill ${stockState}">
-              Giacenza: ${formatSheetsCount(stockSheets)} fogli (${formatNumber(stockM2, 2)} m²)
-            </span>
-            <small class="muted">Min: ${formatSheetsCount(num(mat.minStock, 0))}</small>
-          </div>
-
-          <div class="mat-specs">
-            <div>
-              <span>Dimensione foglio</span>
-              <strong>${mat.width} × ${mat.height} cm</strong>
-            </div>
-            <div>
-              <span>Acquisto foglio</span>
-              <strong>${formatEuro(mat.buyPrice)}</strong>
-            </div>
-            <div>
-              <span>Rincaro / Vendita</span>
-              <strong>+${mat.markupPct}% (${formatEuro(sellSheet)})</strong>
-            </div>
-            <div>
-              <span>Taglio / Incisione</span>
-              <strong>${formatEuro(mat.cutRate)}/m · ${formatEuro(mat.engraveRate)}/m</strong>
-            </div>
-          </div>
-
-          ${mat.notes ? `<p class="mat-notes">${escapeHtml(mat.notes)}</p>` : ''}
-
-          <div class="mat-card-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-action="use" data-id="${escapeHtml(mat.id)}">Calcola</button>
-            <button type="button" class="btn btn-success-soft btn-sm" data-action="buy" data-id="${escapeHtml(mat.id)}">+ Carica</button>
-            <button type="button" class="btn btn-outline-accent btn-sm" data-action="unload1" data-id="${escapeHtml(mat.id)}" title="Scarica 1 foglio intero">-1 Foglio</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(mat.id)}">Modifica</button>
-            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="${escapeHtml(mat.id)}">×</button>
+          <div class="table-wrap">
+            <table class="data-table mat-row-table">
+              <thead>
+                <tr>
+                  <th>Materiale / Colore</th>
+                  <th>Spessore</th>
+                  <th>Dimensione</th>
+                  <th>Acquisto / Vendita</th>
+                  <th>Tariffe Laser</th>
+                  <th>Giacenza</th>
+                  <th class="text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
           </div>
         `;
-        container.appendChild(card);
+        container.appendChild(section);
       });
     }
 

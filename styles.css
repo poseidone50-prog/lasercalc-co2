@@ -2537,3 +2537,114 @@ strong, .op-subtotal, .data-table td, .stat-card strong, .summary-card strong {
     font-size: 32px;
   }
 }
+
+/* =========================================================
+   Magazzino: Vista Raggruppata per Materiale (a Righe)
+   ========================================================= */
+
+.materials-grouped-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mat-group-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.mat-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 18px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.mat-group-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mat-group-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dot-cat-legno { background: #b4741a; }
+.dot-cat-acrilico { background: #0284c7; }
+.dot-cat-mdf { background: #78716c; }
+.dot-cat-pelle { background: #9a3412; }
+.dot-cat-carta { background: #0f766e; }
+.dot-cat-altro { background: #4f46e5; }
+
+.mat-group-header h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mat-group-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.mat-group-summary strong {
+  color: var(--ink);
+}
+
+.mat-row-table th {
+  padding: 10px 14px;
+  font-size: 11px;
+}
+
+.mat-row-table td {
+  padding: 11px 14px;
+}
+
+.mat-row-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.mat-row-name strong {
+  font-size: 14px;
+}
+
+.mat-row-notes {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.mat-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.mat-row-actions .btn-sm {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}

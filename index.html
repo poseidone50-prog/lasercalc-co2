@@ -109,10 +109,10 @@
           <div class="home-hero-content">
             <span class="home-eyebrow">LABORATORIO LASER CO2</span>
             <h2 class="home-title">SogniIncisi</h2>
-            <p class="home-lead">Calcola le tue lavorazioni su legno, plexiglass e altri materiali, gestisci scarti, preventivi, commesse e clienti in un unico posto.</p>
+            <p class="home-lead">Calcola le tue lavorazioni su legno, plexiglass e altri materiali, gestisci magazzino fogli, preventivi, commesse e clienti in un unico posto.</p>
             <div class="home-hero-actions">
               <button type="button" class="btn btn-primary btn-lg" data-home-go="calculator">+ Nuovo Calcolo</button>
-              <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="materials">Magazzino &amp; Scarti</button>
+              <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="materials">Magazzino Fogli</button>
               <button type="button" class="btn btn-hero-glass btn-lg" data-home-go="reports">Resoconto &amp; Debiti</button>
             </div>
           </div>
@@ -130,7 +130,7 @@
             </div>
             <div class="home-card-body">
               <strong>Nuovo Calcolo / Preventivo</strong>
-              <span>Materiale, rincaro, taglio, incisione, montaggio e consiglio spezzone</span>
+              <span>Materiale, rincaro, taglio, incisione, montaggio e scarico foglio intero</span>
             </div>
             <span class="home-card-metric">Calcolatore →</span>
           </button>
@@ -152,7 +152,7 @@
             </div>
             <div class="home-card-body">
               <strong>Commesse</strong>
-              <span>Lavori confermati con spunte Consegnato, Pagato e scarico scarti</span>
+              <span>Lavori confermati con spunte Consegnato, Pagato e scarico fogli</span>
             </div>
             <span class="home-card-metric" id="home-metric-orders">0 commesse</span>
           </button>
@@ -162,10 +162,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             </div>
             <div class="home-card-body">
-              <strong>Magazzino &amp; Scarti</strong>
-              <span>Lastre sane, spezzoni riutilizzabili, carichi su misura e import CSV</span>
+              <strong>Magazzino Fogli</strong>
+              <span>Carico e scarico fogli per tipologia, colore, spessore e dimensione</span>
             </div>
-            <span class="home-card-metric" id="home-metric-stock">0 lastre · 0 scarti</span>
+            <span class="home-card-metric" id="home-metric-stock">0 fogli disponibili</span>
           </button>
 
           <button type="button" class="home-action-card" data-home-go="clients">
@@ -302,18 +302,18 @@
                   <label for="calc-material-select">Materiale in magazzino</label>
                   <select id="calc-material-select"></select>
                   <div class="stock-inline-bar" id="calc-stock-status">
-                    <span>Giacenza attuale: <strong id="calc-mat-stock-val">0,00 lastre</strong></span>
-                    <span id="calc-mat-stock-after">Dopo scarico: <strong>0,00 lastre</strong></span>
+                    <span>Giacenza attuale: <strong id="calc-mat-stock-val">0 fogli</strong></span>
+                    <span id="calc-mat-stock-after">Dopo scarico: <strong>0 fogli</strong></span>
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="calc-mat-price">Prezzo acquisto lastra (€)</label>
+                  <label for="calc-mat-price">Prezzo acquisto foglio (€)</label>
                   <div class="input-suffix">
                     <input type="number" id="calc-mat-price" min="0" step="0.01" value="0">
                     <span>€</span>
                   </div>
-                  <small class="hint" id="calc-mat-sheet-info">Lastra: 60 × 40 cm (0,24 m²)</small>
+                  <small class="hint" id="calc-mat-sheet-info">Foglio: 60 × 40 cm (0,24 m²)</small>
                 </div>
 
                 <div class="field">
@@ -322,17 +322,17 @@
                     <input type="number" id="calc-mat-markup" min="0" step="1" value="50">
                     <span>%</span>
                   </div>
-                  <small class="hint" id="calc-mat-unit-preview">Prezzo vendita lastra: € 0,00</small>
+                  <small class="hint" id="calc-mat-unit-preview">Prezzo vendita foglio: € 0,00</small>
                 </div>
               </div>
 
               <!-- Modalità calcolo consumo materiale -->
               <div class="sub-panel">
                 <div class="sub-panel-header">
-                  <span class="sub-panel-title">Consumo materiale (scaricato automaticamente al passaggio in Commessa)</span>
+                  <span class="sub-panel-title">Consumo materiale per il calcolo prezzo e scarico</span>
                   <div class="segmented" id="material-mode-switch" role="group" aria-label="Modalità calcolo materiale">
                     <button type="button" class="seg-btn active" data-mode="area">Dimensioni pezzo (cm)</button>
-                    <button type="button" class="seg-btn" data-mode="sheets">Numero lastre</button>
+                    <button type="button" class="seg-btn" data-mode="sheets">Numero fogli</button>
                     <button type="button" class="seg-btn" data-mode="fixed">Costo diretto</button>
                   </div>
                 </div>
@@ -359,9 +359,9 @@
                 <!-- Mode: Sheets -->
                 <div id="mat-mode-sheets" class="form-grid cols-2 mode-box hidden">
                   <div class="field">
-                    <label for="calc-sheets-used">Lastre utilizzate (totale lavoro)</label>
-                    <input type="number" id="calc-sheets-used" min="0" step="0.05" value="0.5">
-                    <small class="hint">Es. 0.5 = mezza lastra, 1 = una lastra intera</small>
+                    <label for="calc-sheets-used">Fogli utilizzati (totale lavoro)</label>
+                    <input type="number" id="calc-sheets-used" min="0" step="0.5" value="1">
+                    <small class="hint">Es. 1 = un foglio intero, 0.5 = mezzo foglio</small>
                   </div>
                   <div class="field">
                     <label for="calc-sheets-waste">Scarto aggiuntivo (%)</label>
@@ -386,18 +386,20 @@
 
                 <div class="inline-metrics" id="material-inline-metrics">
                   <span>Superficie totale: <strong id="m-area-total">0 cm²</strong></span>
-                  <span>Da scaricare: <strong id="m-sheets-eq">0,00 lastre</strong></span>
+                  <span>Consumo stimato: <strong id="m-sheets-eq">0,00 fogli</strong></span>
                   <span>Acquisto: <strong id="m-buy-total">€ 0,00</strong></span>
                   <span>Con rincaro: <strong id="m-sell-total" class="text-accent">€ 0,00</strong></span>
                 </div>
 
-                <!-- Consigliere Spezzoni / Scarti -->
-                <div class="offcut-advisor" id="calc-offcut-advisor">
-                  <div class="offcut-advisor-head">
-                    <strong>Consiglio Spezzone / Scarto</strong>
-                    <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-clear-selected-offcut">Usa lastra sana</button>
-                  </div>
-                  <div id="calc-offcut-advisor-body" class="offcut-advisor-body"></div>
+                <!-- Barra Scarico Foglio Intero -->
+                <div class="whole-sheet-bar">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="calc-deduct-whole-sheet">
+                    <span>Scarica foglio intero in Commessa <small class="muted" id="calc-whole-sheet-hint">(1 foglio intero)</small></span>
+                  </label>
+                  <button type="button" class="btn btn-outline-accent btn-sm" id="btn-calc-deduct-1-sheet" title="Scarica subito 1 foglio intero dal magazzino per questo lavoro">
+                    - Scarica 1 foglio intero ora
+                  </button>
                 </div>
               </div>
             </div>
@@ -1129,13 +1131,13 @@
       <section id="tab-materials" class="tab-panel">
         <div class="panel-toolbar">
           <div>
-            <h2>Magazzino Materiali &amp; Giacenze</h2>
-            <p class="muted">Gestisci giacenze iniziali per tipologia, colore e spessore, registra nuovi acquisti anche tagliati su misura e controlla gli scarichi automatici</p>
+            <h2>Magazzino Fogli</h2>
+            <p class="muted">Carico e scarico in fogli per tipologia, colore, spessore e dimensione. Scarica un foglio intero con un clic quando lo usi per un lavoro.</p>
           </div>
           <div class="toolbar-actions">
             <button type="button" class="btn btn-secondary" id="btn-import-stock-open">Importa Giacenza (CSV)</button>
-            <button type="button" class="btn btn-outline-accent" id="btn-new-offcut">+ Carica Scarto / Spezzone</button>
-            <button type="button" class="btn btn-success-soft" id="btn-new-purchase">+ Carica Lastre Sane</button>
+            <button type="button" class="btn btn-outline-accent" id="btn-new-unload">- Scarica Fogli</button>
+            <button type="button" class="btn btn-success-soft" id="btn-new-purchase">+ Carica Fogli</button>
             <button type="button" class="btn btn-primary" id="btn-add-material">+ Nuovo Materiale</button>
           </div>
         </div>
@@ -1147,8 +1149,8 @@
             <strong id="stock-kpi-types">0</strong>
           </div>
           <div class="stat-card">
-            <span>Lastre totali disponibili</span>
-            <strong id="stock-kpi-sheets">0,00</strong>
+            <span>Fogli totali disponibili</span>
+            <strong id="stock-kpi-sheets">0</strong>
           </div>
           <div class="stat-card">
             <span>Valore magazzino (acquisto)</span>
@@ -1206,7 +1208,7 @@
                   <th>Tipo</th>
                   <th>Materiale / Colore</th>
                   <th>Misure / Dettaglio</th>
-                  <th class="text-right">Quantità (Lastre / m²)</th>
+                  <th class="text-right">Quantità (Fogli / m²)</th>
                   <th class="text-right">Costo</th>
                   <th>Riferimento</th>
                 </tr>
@@ -1570,15 +1572,15 @@
             <input type="number" id="mat-thickness" required min="0.1" step="0.1" value="4">
           </div>
           <div class="field">
-            <label for="mat-width">Larghezza lastra (cm) *</label>
+            <label for="mat-width">Larghezza foglio (cm) *</label>
             <input type="number" id="mat-width" required min="1" step="0.1" value="60">
           </div>
           <div class="field">
-            <label for="mat-height">Altezza lastra (cm) *</label>
+            <label for="mat-height">Altezza foglio (cm) *</label>
             <input type="number" id="mat-height" required min="1" step="0.1" value="40">
           </div>
           <div class="field">
-            <label for="mat-price">Prezzo acquisto lastra (€) *</label>
+            <label for="mat-price">Prezzo acquisto foglio (€) *</label>
             <input type="number" id="mat-price" required min="0" step="0.01" value="4.50">
           </div>
           <div class="field">
@@ -1586,12 +1588,12 @@
             <input type="number" id="mat-markup" required min="0" step="1" value="50">
           </div>
           <div class="field">
-            <label for="mat-stock">Giacenza attuale (lastre)</label>
-            <input type="number" id="mat-stock" min="0" step="0.01" value="10">
+            <label for="mat-stock">Giacenza attuale (fogli)</label>
+            <input type="number" id="mat-stock" min="0" step="1" value="10">
           </div>
           <div class="field">
-            <label for="mat-min-stock">Soglia scorta minima (lastre)</label>
-            <input type="number" id="mat-min-stock" min="0" step="0.5" value="2">
+            <label for="mat-min-stock">Soglia scorta minima (fogli)</label>
+            <input type="number" id="mat-min-stock" min="0" step="1" value="2">
           </div>
           <div class="field">
             <label for="mat-cut-rate">Tariffa Taglio (€/min)</label>
@@ -1614,21 +1616,21 @@
     </div>
   </div>
 
-  <!-- ===================== MODAL ACQUISTO / CARICO MAGAZZINO ===================== -->
+  <!-- ===================== MODAL ACQUISTO / CARICO FOGLI ===================== -->
   <div id="purchase-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="purchase-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="purchase-modal-title">Registra Acquisto / Carico Materiale</h3>
+        <h3 id="purchase-modal-title">Carica Fogli in Magazzino</h3>
         <button type="button" class="icon-close" id="btn-close-purchase-modal" aria-label="Chiudi">&times;</button>
       </div>
       <form id="purchase-form">
         <div class="form-grid cols-2">
           <div class="field span-2">
-            <label for="pur-material">Materiale da caricare *</label>
+            <label for="pur-material">Materiale (Tipologia · Colore · Spessore · Dimensione) *</label>
             <select id="pur-material" required></select>
           </div>
           <div class="field">
-            <label for="pur-date">Data acquisto</label>
+            <label for="pur-date">Data acquisto / carico</label>
             <input type="date" id="pur-date" required>
           </div>
           <div class="field">
@@ -1636,22 +1638,22 @@
             <input type="text" id="pur-supplier" placeholder="Es. Leroy Merlin, Brico, Fatt. 123">
           </div>
           <div class="field">
-            <label for="pur-qty">Quantità pezzi / pannelli acquistati *</label>
-            <input type="number" id="pur-qty" required min="0.01" step="0.01" value="10">
+            <label for="pur-qty">Numero fogli caricati *</label>
+            <input type="number" id="pur-qty" required min="1" step="1" value="10">
           </div>
           <div class="field">
             <label for="pur-price-mode">Tipo costo inserito</label>
             <select id="pur-price-mode">
-              <option value="unit">Prezzo per singolo pannello (€)</option>
+              <option value="unit">Prezzo singolo foglio (€)</option>
               <option value="total">Costo totale fattura (€)</option>
             </select>
           </div>
           <div class="field">
-            <label for="pur-cut-w">Larghezza tagliata / pannello (cm) *</label>
+            <label for="pur-cut-w">Larghezza foglio (cm) *</label>
             <input type="number" id="pur-cut-w" required min="1" step="0.1" value="60">
           </div>
           <div class="field">
-            <label for="pur-cut-h">Altezza tagliata / pannello (cm) *</label>
+            <label for="pur-cut-h">Altezza foglio (cm) *</label>
             <input type="number" id="pur-cut-h" required min="1" step="0.1" value="40">
           </div>
           <div class="field">
@@ -1662,67 +1664,59 @@
             </div>
           </div>
           <div class="field">
-            <label for="pur-update-price">Aggiornamento prezzo lastra standard</label>
+            <label for="pur-update-price">Aggiornamento prezzo foglio</label>
             <select id="pur-update-price">
-              <option value="replace">Aggiorna al nuovo costo equivalente</option>
+              <option value="replace">Aggiorna al nuovo costo foglio</option>
               <option value="average">Calcola costo medio ponderato</option>
-              <option value="keep">Mantieni prezzo lastra attuale</option>
+              <option value="keep">Mantieni prezzo attuale</option>
             </select>
           </div>
         </div>
         <div class="info-banner mt-md" id="pur-preview-box">
-          Carico equivalente: <strong>0,00 lastre</strong> (0,00 m²) · Nuovo costo lastra: <strong>€ 0,00</strong>
+          Carico: <strong>+10 fogli</strong> (2,40 m²) · Nuovo costo foglio: <strong>€ 3,80</strong>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" id="btn-cancel-purchase">Annulla</button>
-          <button type="submit" class="btn btn-primary">Registra Carico in Magazzino</button>
+          <button type="submit" class="btn btn-primary">Carica Fogli in Magazzino</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ===================== MODAL SCARTI / SPEZZONI ===================== -->
-  <div id="offcut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="offcut-modal-title">
-    <div class="modal-card modal-wide">
+  <!-- ===================== MODAL SCARICO FOGLI INTERI ===================== -->
+  <div id="unload-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unload-modal-title">
+    <div class="modal-card">
       <div class="modal-header">
-        <h3 id="offcut-modal-title">Scarti &amp; Spezzoni Riutilizzabili</h3>
-        <button type="button" class="icon-close" id="btn-close-offcut-modal" aria-label="Chiudi">&times;</button>
+        <h3 id="unload-modal-title">Scarica Fogli Interi dal Magazzino</h3>
+        <button type="button" class="icon-close" id="btn-close-unload-modal" aria-label="Chiudi">&times;</button>
       </div>
-      <p class="card-desc mb-md">Carica gli spezzoni avanzati con le loro misure esatte (cm): nel Calcolatore l'app ti consiglierà automaticamente lo spezzone migliore per evitare di intaccare le lastre sane.</p>
-      <form id="offcut-form" class="sub-panel" style="margin-top:0;margin-bottom:14px;">
-        <div class="form-grid cols-3">
+      <form id="unload-form">
+        <div class="form-grid cols-2">
           <div class="field span-2">
-            <label for="off-material">Materiale *</label>
-            <select id="off-material" required></select>
+            <label for="unl-material">Materiale (Tipologia · Colore · Spessore · Dimensione) *</label>
+            <select id="unl-material" required></select>
           </div>
           <div class="field">
-            <label for="off-qty">Quantità spezzoni *</label>
-            <input type="number" id="off-qty" required min="1" step="1" value="1">
+            <label for="unl-qty">Numero fogli interi da scaricare *</label>
+            <input type="number" id="unl-qty" required min="1" step="1" value="1">
           </div>
           <div class="field">
-            <label for="off-width">Larghezza spezzone (cm) *</label>
-            <input type="number" id="off-width" required min="1" step="0.1" value="25">
+            <label for="unl-date">Data scarico</label>
+            <input type="date" id="unl-date" required>
           </div>
-          <div class="field">
-            <label for="off-height">Altezza spezzone (cm) *</label>
-            <input type="number" id="off-height" required min="1" step="0.1" value="20">
-          </div>
-          <div class="field">
-            <label for="off-note">Posizione / Nota</label>
-            <input type="text" id="off-note" placeholder="Es. Scaffale B, angolo sx">
+          <div class="field span-2">
+            <label for="unl-ref">Lavoro / Motivo (opzionale)</label>
+            <input type="text" id="unl-ref" placeholder="Es. Commessa Bianchi, prova taglio, foglio intero usato...">
           </div>
         </div>
-        <div class="mt-sm" style="display:flex;justify-content:flex-end;">
-          <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi Spezzone</button>
+        <div class="info-banner mt-md" id="unl-preview-box">
+          Rimanenza dopo scarico: <strong>0 fogli</strong>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-unload">Annulla</button>
+          <button type="submit" class="btn btn-primary">Conferma Scarico Foglio</button>
         </div>
       </form>
-
-      <h4 style="margin:0 0 8px;font-size:13.5px;">Spezzoni disponibili per questo materiale</h4>
-      <div id="offcut-list-container" class="offcut-modal-list"></div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="btn-done-offcut-modal">Chiudi</button>
-      </div>
     </div>
   </div>
 

@@ -2320,139 +2320,20 @@ strong, .op-subtotal, .data-table td, .stat-card strong, .summary-card strong {
 }
 
 /* =========================================================
-   Offcuts / Spezzoni & Smart Cutting Advisor
+   Whole Sheet Deduction Bar (Calcolatore)
    ========================================================= */
 
-.offcut-advisor {
+.whole-sheet-bar {
   margin-top: 12px;
-  padding: 12px 13px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-}
-
-.offcut-advisor-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12.5px;
-}
-
-.offcut-advisor-body {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 12.5px;
-}
-
-.offcut-rec {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 9px 11px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-}
-
-.offcut-rec.best {
-  border-color: rgba(21, 128, 61, 0.45);
-  background: var(--success-soft);
-}
-
-.offcut-rec.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 2px rgba(217, 93, 36, 0.14);
-}
-
-.offcut-rec-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.offcut-tag-best {
-  display: inline-block;
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--success);
-  color: #ffffff;
-  margin-right: 5px;
-}
-
-.offcut-tag-selected {
-  display: inline-block;
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--accent);
-  color: #ffffff;
-  margin-right: 5px;
-}
-
-.offcut-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 99px;
-  font-size: 11.5px;
-  font-weight: 700;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid rgba(217, 93, 36, 0.25);
-  cursor: pointer;
-}
-
-.offcut-pill:hover {
-  background: #ffe3d3;
-}
-
-.offcut-modal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  max-height: 250px;
-  overflow-y: auto;
-}
-
-.offcut-modal-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  font-size: 13px;
-}
-
-.offcut-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.offcut-chip {
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  padding: 2px 7px;
-  border-radius: 6px;
-  color: var(--ink-muted);
 }
 
 /* =========================================================

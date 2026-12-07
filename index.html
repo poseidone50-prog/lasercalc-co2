@@ -258,40 +258,21 @@
                   <input type="date" id="job-date">
                 </div>
 
-                <div class="field span-2">
+                <div class="field span-3">
                   <label for="job-client">Oppure nome cliente manuale / riferimento</label>
                   <input type="text" id="job-client" placeholder="Es. Mario Rossi / Nome Azienda">
                 </div>
-                <div class="field">
-                  <label for="job-paid-amount">Acconto / Pagato (€)</label>
-                  <div class="input-suffix">
-                    <input type="number" id="job-paid-amount" min="0" step="0.01" value="0">
-                    <span>€</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Stato rapido (utile soprattutto quando si modifica una Commessa) -->
-              <div class="status-checks-bar">
-                <label class="status-check-pill check-completed">
-                  <input type="checkbox" id="job-delivered">
-                  <span>Consegnato</span>
-                </label>
-                <label class="status-check-pill check-paid">
-                  <input type="checkbox" id="job-paid">
-                  <span>Pagato (Saldato)</span>
-                </label>
               </div>
             </div>
 
-            <!-- Materiale & Giacenza -->
+            <!-- Materiale & Ingombro 90x60 -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
                   <span class="step-badge badge-material">2</span>
                   <div>
-                    <h2>Materiale dal Magazzino</h2>
-                    <p class="card-desc">Tipologia, colore, spessore, prezzo d'acquisto, rincaro e consumo che verrà scaricato in Commessa</p>
+                    <h2>Materiale &amp; Ingombro (Piano 90 × 60 cm)</h2>
+                    <p class="card-desc">Seleziona il materiale (prezzi, rincari e tariffe vengono presi in automatico) e imposta le misure del pezzo</p>
                   </div>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-add-material">
@@ -299,110 +280,61 @@
                 </button>
               </div>
 
-              <div class="form-grid cols-2">
-                <div class="field span-2">
-                  <label for="calc-material-select">Materiale in magazzino</label>
+              <div class="form-grid cols-3">
+                <div class="field span-3">
+                  <label for="calc-material-select">Seleziona materiale dal magazzino</label>
                   <select id="calc-material-select"></select>
                   <div class="stock-inline-bar" id="calc-stock-status">
-                    <span>Giacenza attuale: <strong id="calc-mat-stock-val">0 fogli</strong></span>
+                    <span>Giacenza: <strong id="calc-mat-stock-val">0 fogli</strong></span>
                     <span id="calc-mat-stock-after">Dopo scarico: <strong>0 fogli</strong></span>
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="calc-mat-price">Prezzo acquisto foglio (€)</label>
-                  <div class="input-suffix">
-                    <input type="number" id="calc-mat-price" min="0" step="0.01" value="0">
-                    <span>€</span>
-                  </div>
-                  <small class="hint" id="calc-mat-sheet-info">Foglio: 60 × 40 cm (0,24 m²)</small>
+                  <label for="calc-piece-w">Larghezza pezzo (cm)</label>
+                  <input type="number" id="calc-piece-w" min="0.1" step="0.1" value="20">
                 </div>
-
                 <div class="field">
-                  <label for="calc-mat-markup">Rincaro materiale (%)</label>
+                  <label for="calc-piece-h">Altezza pezzo (cm)</label>
+                  <input type="number" id="calc-piece-h" min="0.1" step="0.1" value="15">
+                </div>
+                <div class="field">
+                  <label for="calc-waste-pct">Scarto / sfrido costo (%)</label>
                   <div class="input-suffix">
-                    <input type="number" id="calc-mat-markup" min="0" step="1" value="50">
+                    <input type="number" id="calc-waste-pct" min="0" max="200" step="1" value="15">
                     <span>%</span>
                   </div>
-                  <small class="hint" id="calc-mat-unit-preview">Prezzo vendita foglio: € 0,00</small>
                 </div>
               </div>
 
-              <!-- Modalità calcolo consumo materiale -->
-              <div class="sub-panel">
-                <div class="sub-panel-header">
-                  <span class="sub-panel-title">Consumo materiale per il calcolo prezzo e scarico</span>
-                  <div class="segmented" id="material-mode-switch" role="group" aria-label="Modalità calcolo materiale">
-                    <button type="button" class="seg-btn active" data-mode="area">Dimensioni pezzo (cm)</button>
-                    <button type="button" class="seg-btn" data-mode="sheets">Numero fogli</button>
-                    <button type="button" class="seg-btn" data-mode="fixed">Costo diretto</button>
+              <!-- Visualizzatore Ingombro Foglio di Lavoro 90 x 60 cm -->
+              <div class="nesting-panel" id="nesting-panel">
+                <div class="nesting-head">
+                  <div>
+                    <strong>Disposizione su Foglio di Lavoro 90 × 60 cm</strong>
+                    <span class="row-sub" id="nesting-subtitle">Posizionamento stretto automatico (con rotazione 90° se conveniente)</span>
                   </div>
+                  <span class="nesting-badge" id="nesting-sheets-badge">1 foglio</span>
                 </div>
+                <div id="nesting-warn" class="nesting-warn hidden"></div>
+                <div id="nesting-svg-container" class="nesting-svg-wrap"></div>
+                <div class="nesting-metrics" id="nesting-metrics">
+                  <span>Ingombro: <strong id="nest-bbox">0 × 0 cm</strong></span>
+                  <span>Occupazione foglio: <strong id="nest-util">0%</strong></span>
+                  <span>Capienza 1 foglio: <strong id="nest-cap">0 pz</strong></span>
+                  <span>Fogli 90×60 necessari: <strong id="nest-sheets">1</strong></span>
+                </div>
+              </div>
 
-                <!-- Mode: Area -->
-                <div id="mat-mode-area" class="form-grid cols-3 mode-box">
-                  <div class="field">
-                    <label for="calc-piece-w">Larghezza pezzo (cm)</label>
-                    <input type="number" id="calc-piece-w" min="0" step="0.1" value="20">
-                  </div>
-                  <div class="field">
-                    <label for="calc-piece-h">Altezza pezzo (cm)</label>
-                    <input type="number" id="calc-piece-h" min="0" step="0.1" value="15">
-                  </div>
-                  <div class="field">
-                    <label for="calc-waste-pct">Scarto / sfrido (%)</label>
-                    <div class="input-suffix">
-                      <input type="number" id="calc-waste-pct" min="0" max="200" step="1" value="15">
-                      <span>%</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Mode: Sheets -->
-                <div id="mat-mode-sheets" class="form-grid cols-2 mode-box hidden">
-                  <div class="field">
-                    <label for="calc-sheets-used">Fogli utilizzati (totale lavoro)</label>
-                    <input type="number" id="calc-sheets-used" min="0" step="0.5" value="1">
-                    <small class="hint">Es. 1 = un foglio intero, 0.5 = mezzo foglio</small>
-                  </div>
-                  <div class="field">
-                    <label for="calc-sheets-waste">Scarto aggiuntivo (%)</label>
-                    <div class="input-suffix">
-                      <input type="number" id="calc-sheets-waste" min="0" max="200" step="1" value="0">
-                      <span>%</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Mode: Fixed -->
-                <div id="mat-mode-fixed" class="form-grid cols-2 mode-box hidden">
-                  <div class="field">
-                    <label for="calc-fixed-mat-cost">Costo acquisto materiale (totale €)</label>
-                    <div class="input-suffix">
-                      <input type="number" id="calc-fixed-mat-cost" min="0" step="0.01" value="2.00">
-                      <span>€</span>
-                    </div>
-                    <small class="hint">Verrà applicato il rincaro % impostato sopra</small>
-                  </div>
-                </div>
-
-                <div class="inline-metrics" id="material-inline-metrics">
-                  <span>Superficie totale: <strong id="m-area-total">0 cm²</strong></span>
-                  <span>Consumo stimato: <strong id="m-sheets-eq">0,00 fogli</strong></span>
-                  <span>Acquisto: <strong id="m-buy-total">€ 0,00</strong></span>
-                  <span>Con rincaro: <strong id="m-sell-total" class="text-accent">€ 0,00</strong></span>
-                </div>
-
-                <!-- Barra Scarico Foglio Intero -->
-                <div class="whole-sheet-bar">
-                  <label class="checkbox-inline">
-                    <input type="checkbox" id="calc-deduct-whole-sheet">
-                    <span>Scarica foglio intero in Commessa <small class="muted" id="calc-whole-sheet-hint">(1 foglio intero)</small></span>
-                  </label>
-                  <button type="button" class="btn btn-outline-accent btn-sm" id="btn-calc-deduct-1-sheet" title="Scarica subito 1 foglio intero dal magazzino per questo lavoro">
-                    - Scarica 1 foglio intero ora
-                  </button>
-                </div>
+              <!-- Barra Scarico Foglio Intero -->
+              <div class="whole-sheet-bar">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="calc-deduct-whole-sheet">
+                  <span>Scarica foglio intero in Commessa <small class="muted" id="calc-whole-sheet-hint">(1 foglio intero)</small></span>
+                </label>
+                <button type="button" class="btn btn-outline-accent btn-sm" id="btn-calc-deduct-1-sheet" title="Scarica subito 1 foglio intero dal magazzino per questo lavoro">
+                  - Scarica 1 foglio intero ora
+                </button>
               </div>
             </div>
 
@@ -683,10 +615,6 @@
                 <div class="total-unit">
                   <span>Prezzo singolo pezzo</span>
                   <strong id="sum-unit-price">€ 0,00 / pz</strong>
-                </div>
-                <div class="total-balance-row" id="sum-balance-row">
-                  <span>Da saldare</span>
-                  <strong id="sum-balance-due">€ 0,00</strong>
                 </div>
               </div>
 

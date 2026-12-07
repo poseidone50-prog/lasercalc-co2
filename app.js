@@ -780,7 +780,7 @@
         .forEach((m) => {
           const opt = document.createElement('option');
           opt.value = m.id;
-          opt.textContent = `${materialDisplayName(m)} — ${m.width}×${m.height} cm · Giacenza: ${formatSheetsCount(m.stockSheets)} fogli (${formatEuro(m.buyPrice)})`;
+          opt.textContent = materialDisplayName(m);
           group.appendChild(opt);
         });
       sel.appendChild(group);
@@ -833,21 +833,8 @@
   function applySelectedMaterialDefaults() {
     const mat = getSelectedMaterial();
     if (!mat) return;
-    $('calc-mat-price').value = mat.buyPrice;
-    $('calc-mat-markup').value = mat.markupPct;
     $('cut-rate').value = Number.isFinite(mat.cutRate) ? mat.cutRate : state.settings.defaultCutRate;
     $('engrave-rate').value = Number.isFinite(mat.engraveRate) ? mat.engraveRate : state.settings.defaultEngraveRate;
-    recalculate();
-  }
-
-  function setMaterialMode(mode) {
-    state.materialMode = mode;
-    document.querySelectorAll('#material-mode-switch .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.mode === mode);
-    });
-    $('mat-mode-area').classList.toggle('hidden', mode !== 'area');
-    $('mat-mode-sheets').classList.toggle('hidden', mode !== 'sheets');
-    $('mat-mode-fixed').classList.toggle('hidden', mode !== 'fixed');
     recalculate();
   }
 
@@ -901,39 +888,314 @@
     $('assembly-scope-hint').textContent = aScope === 'per-piece' ? 'Calcolato per singolo pezzo' : 'Calcolato sul totale lavoro';
   }
 
+  function getColorSwatchHex(colorName) {
+    const c = (colorName || '').toLowerCase();
+    if (c.includes('nero')) return '#1e293b';
+    if (c.includes('bianc')) return '#f8fafc';
+    if (c.includes('trasparent')) return '#bae6fd';
+    if (c.includes('ross')) return '#dc2626';
+    if (c.includes('blu') || c.includes('azzurr')) return '#2563eb';
+    if (c.includes('verd')) return '#16a34a';
+    if (c.includes('giall')) return '#eab308';
+    if (c.includes('oro') || c.includes('dorat')) return '#d97706';
+    if (c.includes('argent') || c.includes('grig')) return '#94a3b8';
+    if (c.includes('aranc')) return '#ea580c';
+    if (c.includes('ros')) return '#ec4899';
+    if (c.includes('viol')) return '#7c3aed';
+    if (c.includes('cuoi') || c.includes('noce') || c.includes('marron')) return '#92400e';
+    if (c.includes('betull') || c.includes('chiar')) return '#f5e1be';
+    return '#deb887'; // Legno naturale default
+  }
+
+  function computeTightNesting90x60(pieceW, pieceH, qty) {
+    const BED_W = 90;
+    const BED_H = 60;
+    const pW = Math.max(0, num(pieceW, 0));
+    const pH = Math.max(0, num(pieceH, 0));
+    const totalQty = Math.max(1, Math.round(num(qty, 1)));
+
+    if (pW <= 0 || pH <= 0) {
+      return { bedW: BED_W, bedH: BED_H, tooBig: false, placements: [], maxPerSheet: 0, sheetsNeeded: 1, usedW: 0, usedH: 0, utilPct: 0, strategy: '' };
+    }
+
+    const fitsNormal = pW <= BED_W + 0.001 && pH <= BED_H + 0.001;
+    const fitsRot = pH <= BED_W + 0.001 && pW <= BED_H + 0.001;
+    if (!fitsNormal && !fitsRot) {
+      return { bedW: BED_W, bedH: BED_H, tooBig: true, placements: [], maxPerSheet: 0, sheetsNeeded: 0, usedW: 0, usedH: 0, utilPct: 0, strategy: '' };
+    }
+
+    // Use 0.2 cm (2mm) kerf gap when it doesn't reduce fit vs flush 0 gap; otherwise tighten cleanly to 0 gap
+    const buildGrid = (w, h, rotated, order, gap, maxCount) => {
+      if (w > BED_W + 0.001 || h > BED_H + 0.001) return [];
+      const cols = Math.floor((BED_W + gap + 0.001) / (w + gap));
+      const rows = Math.floor((BED_H + gap + 0.001) / (h + gap));
+      if (cols < 1 || rows < 1) return [];
+      const out = [];
+      if (order === 'row') {
+        for (let r = 0; r < rows && out.length < maxCount; r++) {
+          for (let c = 0; c < cols && out.length < maxCount; c++) {
+            out.push({ x: c * (w + gap), y: r * (h + gap), w, h, rotated });
+          }
+        }
+      } else {
+        for (let c = 0; c < cols && out.length < maxCount; c++) {
+          for (let r = 0; r < rows && out.length < maxCount; r++) {
+            out.push({ x: c * (w + gap), y: r * (h + gap), w, h, rotated });
+          }
+        }
+      }
+      return out;
+    };
+
+    const buildHybrid = (mainW, mainH, mainRot, gap, maxCount) => {
+      if (mainW > BED_W + 0.001 || mainH > BED_H + 0.001) return [];
+      const altW = mainH;
+      const altH = mainW;
+      const altRot = !mainRot;
+
+      let bestFull = [];
+      const maxCols = Math.floor((BED_W + gap + 0.001) / (mainW + gap));
+      const mainRows = Math.floor((BED_H + gap + 0.001) / (mainH + gap));
+
+      // Try splitting sheet vertically: k columns of main orientation + remaining right strip of rotated
+      for (let k = 0; k <= maxCols; k++) {
+        const list = [];
+        for (let c = 0; c < k; c++) {
+          for (let r = 0; r < mainRows; r++) {
+            list.push({ x: c * (mainW + gap), y: r * (mainH + gap), w: mainW, h: mainH, rotated: mainRot });
+          }
+        }
+        const usedX = k > 0 ? k * mainW + (k - 1) * gap + gap : 0;
+        const remW = BED_W - usedX;
+        if (remW >= altW - 0.001 && BED_H >= altH - 0.001) {
+          const rCols = Math.floor((remW + gap + 0.001) / (altW + gap));
+          const rRows = Math.floor((BED_H + gap + 0.001) / (altH + gap));
+          for (let c = 0; c < rCols; c++) {
+            for (let r = 0; r < rRows; r++) {
+              list.push({ x: usedX + c * (altW + gap), y: r * (altH + gap), w: altW, h: altH, rotated: altRot });
+            }
+          }
+        }
+        if (list.length > bestFull.length) bestFull = list;
+      }
+
+      // Try splitting sheet horizontally: k rows of main orientation + remaining bottom strip of rotated
+      const maxRows = mainRows;
+      for (let k = 0; k <= maxRows; k++) {
+        const list = [];
+        for (let r = 0; r < k; r++) {
+          for (let c = 0; c < maxCols; c++) {
+            list.push({ x: c * (mainW + gap), y: r * (mainH + gap), w: mainW, h: mainH, rotated: mainRot });
+          }
+        }
+        const usedY = k > 0 ? k * mainH + (k - 1) * gap + gap : 0;
+        const remH = BED_H - usedY;
+        if (BED_W >= altW - 0.001 && remH >= altH - 0.001) {
+          const bCols = Math.floor((BED_W + gap + 0.001) / (altW + gap));
+          const bRows = Math.floor((remH + gap + 0.001) / (altH + gap));
+          for (let r = 0; r < bRows; r++) {
+            for (let c = 0; c < bCols; c++) {
+              list.push({ x: c * (altW + gap), y: usedY + r * (altH + gap), w: altW, h: altH, rotated: altRot });
+            }
+          }
+        }
+        if (list.length > bestFull.length) bestFull = list;
+      }
+
+      return bestFull.slice(0, maxCount);
+    };
+
+    const scoreCandidate = (list) => {
+      if (!list || list.length === 0) return { count: 0, bboxArea: Infinity, usedW: 0, usedH: 0, list: [] };
+      let maxX = 0;
+      let maxY = 0;
+      list.forEach((p) => {
+        if (p.x + p.w > maxX) maxX = p.x + p.w;
+        if (p.y + p.h > maxY) maxY = p.y + p.h;
+      });
+      return { count: list.length, bboxArea: maxX * maxY, usedW: round2(maxX), usedH: round2(maxY), list };
+    };
+
+    const GAP = 0.2;
+    const capCandidates = [
+      buildGrid(pW, pH, false, 'row', GAP, 999),
+      buildGrid(pH, pW, true, 'row', GAP, 999),
+      buildHybrid(pW, pH, false, GAP, 999),
+      buildHybrid(pH, pW, true, GAP, 999)
+    ];
+    let maxPerSheet = Math.max(...capCandidates.map((c) => c.length));
+    let activeGap = GAP;
+    if (maxPerSheet === 0) {
+      activeGap = 0;
+      maxPerSheet = Math.max(
+        buildGrid(pW, pH, false, 'row', 0, 999).length,
+        buildGrid(pH, pW, true, 'row', 0, 999).length
+      );
+    }
+
+    const targetOnSheet = Math.min(totalQty, Math.max(1, maxPerSheet));
+    const layoutCandidates = [
+      { name: 'Orizzontale', list: buildGrid(pW, pH, false, 'row', activeGap, targetOnSheet) },
+      { name: 'Colonne', list: buildGrid(pW, pH, false, 'col', activeGap, targetOnSheet) },
+      { name: 'Ruotato 90° (righe)', list: buildGrid(pH, pW, true, 'row', activeGap, targetOnSheet) },
+      { name: 'Ruotato 90° (colonne)', list: buildGrid(pH, pW, true, 'col', activeGap, targetOnSheet) },
+      { name: 'Misto ottimizzato', list: buildHybrid(pW, pH, false, activeGap, targetOnSheet) },
+      { name: 'Misto ruotato', list: buildHybrid(pH, pW, true, activeGap, targetOnSheet) }
+    ].map((c) => ({ name: c.name, ...scoreCandidate(c.list) }))
+      .filter((c) => c.count > 0);
+
+    // Best tightest layout: highest placed count first, then smallest bounding box area (usedW * usedH)
+    layoutCandidates.sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.bboxArea - b.bboxArea;
+    });
+
+    const best = layoutCandidates[0] || { count: 0, usedW: 0, usedH: 0, list: [], name: '' };
+    const sheetsNeeded = maxPerSheet > 0 ? Math.ceil(totalQty / maxPerSheet) : 1;
+    const placedArea = best.count * pW * pH;
+    const utilPct = Math.min(100, Math.round((placedArea / (BED_W * BED_H)) * 100));
+
+    return {
+      bedW: BED_W,
+      bedH: BED_H,
+      tooBig: false,
+      placements: best.list,
+      placedOnFirst: best.count,
+      totalQty,
+      maxPerSheet,
+      sheetsNeeded,
+      usedW: best.usedW,
+      usedH: best.usedH,
+      utilPct,
+      strategy: best.name
+    };
+  }
+
+  function renderNesting90x60(c, mat) {
+    const svgBox = $('nesting-svg-container');
+    const warnEl = $('nesting-warn');
+    if (!svgBox) return;
+
+    const nest = computeTightNesting90x60(c.pieceW, c.pieceH, c.qty);
+    const cat = mat ? (mat.category || 'Legno') : 'Legno';
+    const catFillMap = {
+      Legno: { fill: '#fde68a', fillRot: '#fcd34d', stroke: '#b45309' },
+      Acrilico: { fill: '#bae6fd', fillRot: '#7dd3fc', stroke: '#0369a1' },
+      MDF: { fill: '#e7e5e4', fillRot: '#d6d3d1', stroke: '#57534e' },
+      Pelle: { fill: '#fed7aa', fillRot: '#fdba74', stroke: '#9a3412' },
+      Carta: { fill: '#99f6e4', fillRot: '#5eead4', stroke: '#0f766e' },
+      Altro: { fill: '#c7d2fe', fillRot: '#a5b4fc', stroke: '#4338ca' }
+    };
+    const pal = catFillMap[cat] || catFillMap.Legno;
+
+    if (nest.tooBig) {
+      warnEl.textContent = `Attenzione: il pezzo (${c.pieceW} × ${c.pieceH} cm) supera le dimensioni del piano di lavoro 90 × 60 cm!`;
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+    }
+
+    const badge = $('nesting-sheets-badge');
+    if (nest.tooBig) {
+      badge.textContent = 'Fuori misura!';
+    } else if (nest.sheetsNeeded > 1) {
+      const extraPcs = nest.totalQty - nest.placedOnFirst;
+      badge.textContent = `${nest.sheetsNeeded} fogli (${nest.placedOnFirst} sul 1° + ${extraPcs} altri)`;
+    } else {
+      badge.textContent = `1 foglio · ${nest.placedOnFirst} pz`;
+    }
+
+    $('nest-bbox').textContent = nest.tooBig ? '—' : `${formatNumber(nest.usedW, 1)} × ${formatNumber(nest.usedH, 1)} cm`;
+    $('nest-util').textContent = `${nest.utilPct}%`;
+    $('nest-cap').textContent = `${nest.maxPerSheet} pz`;
+    $('nest-sheets').textContent = nest.tooBig ? '—' : `${nest.sheetsNeeded}`;
+    $('nesting-subtitle').textContent = nest.tooBig
+      ? 'Riduci le dimensioni del pezzo per rientrare nel piano 90 × 60 cm'
+      : `Disposizione: ${nest.strategy} · Margine taglio 2 mm`;
+
+    // Build crisp 90x60 cm scaled SVG (1 cm = 6 px -> bed 540x360 px)
+    const S = 6;
+    const padL = 34;
+    const padT = 24;
+    const padR = 14;
+    const padB = 18;
+    const bedPxW = nest.bedW * S;
+    const bedPxH = nest.bedH * S;
+    const W = padL + bedPxW + padR;
+    const H = padT + bedPxH + padB;
+
+    // 10 cm grid lines + rulers
+    let gridHtml = '';
+    for (let x = 0; x <= nest.bedW; x += 10) {
+      const px = padL + x * S;
+      gridHtml += `<line x1="${px}" y1="${padT}" x2="${px}" y2="${padT + bedPxH}" stroke="${x === 0 || x === nest.bedW ? '#94a3b8' : '#e2e8f0'}" stroke-width="1"/>`;
+      gridHtml += `<text x="${px}" y="${padT - 7}" text-anchor="middle" font-size="9.5" fill="#64748b">${x}</text>`;
+    }
+    for (let y = 0; y <= nest.bedH; y += 10) {
+      const py = padT + y * S;
+      gridHtml += `<line x1="${padL}" y1="${py}" x2="${padL + bedPxW}" y2="${py}" stroke="${y === 0 || y === nest.bedH ? '#94a3b8' : '#e2e8f0'}" stroke-width="1"/>`;
+      gridHtml += `<text x="${padL - 7}" y="${py + 3}" text-anchor="end" font-size="9.5" fill="#64748b">${y}</text>`;
+    }
+
+    // Placed pieces
+    const piecesHtml = nest.placements.map((p, idx) => {
+      const x = padL + p.x * S;
+      const y = padT + p.y * S;
+      const w = p.w * S;
+      const h = p.h * S;
+      const showDims = w >= 48 && h >= 28;
+      const showNum = w >= 20 && h >= 14;
+      return `
+        <g>
+          <title>Pezzo #${idx + 1}: ${formatNumber(p.w, 1)} × ${formatNumber(p.h, 1)} cm${p.rotated ? ' (ruotato 90°)' : ''}</title>
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2"
+            fill="${p.rotated ? pal.fillRot : pal.fill}" stroke="${pal.stroke}" stroke-width="1.3"/>
+          ${showDims
+            ? `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 - 2).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#1e293b">#${idx + 1}</text>
+               <text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + 10).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#334155">${formatNumber(p.w, p.w % 1 === 0 ? 0 : 1)}×${formatNumber(p.h, p.h % 1 === 0 ? 0 : 1)}</text>`
+            : (showNum ? `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#1e293b">${idx + 1}</text>` : '')}
+        </g>
+      `;
+    }).join('');
+
+    // Bounding box of total ingombro
+    let bboxHtml = '';
+    if (nest.placements.length > 0 && !nest.tooBig) {
+      const bw = nest.usedW * S;
+      const bh = nest.usedH * S;
+      bboxHtml = `
+        <rect x="${padL}" y="${padT}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}"
+          fill="none" stroke="#d95d24" stroke-width="1.8" stroke-dasharray="5 3"/>
+      `;
+    }
+
+    svgBox.innerHTML = `
+      <svg class="nesting-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piano di lavoro 90 x 60 cm con ingombro pezzi">
+        <rect x="${padL}" y="${padT}" width="${bedPxW}" height="${bedPxH}" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+        ${gridHtml}
+        ${piecesHtml}
+        ${bboxHtml}
+        <text x="${padL + bedPxW}" y="${H - 4}" text-anchor="end" font-size="9.5" font-weight="600" fill="#64748b">Foglio di lavoro 90 × 60 cm (scala cm)</text>
+      </svg>
+    `;
+  }
+
   function computeJob() {
     const mat = getSelectedMaterial();
     const qty = Math.max(1, Math.round(num($('job-qty').value, 1)));
-    const sheetBuyPrice = Math.max(0, num($('calc-mat-price').value, 0));
-    const markupPct = Math.max(0, num($('calc-mat-markup').value, 0));
-    const sheetW = mat ? Math.max(0.1, num(mat.width, 60)) : 60;
-    const sheetH = mat ? Math.max(0.1, num(mat.height, 40)) : 40;
+    // Parametri caricati automaticamente dal catalogo del materiale selezionato
+    const sheetBuyPrice = mat ? Math.max(0, num(mat.buyPrice, 0)) : 0;
+    const markupPct = mat ? Math.max(0, num(mat.markupPct, 0)) : 0;
+    const sheetW = mat ? Math.max(0.1, num(mat.width, 90)) : 90;
+    const sheetH = mat ? Math.max(0.1, num(mat.height, 60)) : 60;
     const sheetAreaCm2 = sheetW * sheetH;
 
-    let totalAreaCm2 = 0;
-    let sheetsEquivalent = 0;
-    let matBuyTotal = 0;
-    let wastePct = 0;
-
-    if (state.materialMode === 'area') {
-      const pieceW = Math.max(0, num($('calc-piece-w').value, 0));
-      const pieceH = Math.max(0, num($('calc-piece-h').value, 0));
-      wastePct = Math.max(0, num($('calc-waste-pct').value, 0));
-      totalAreaCm2 = pieceW * pieceH * qty * (1 + wastePct / 100);
-      sheetsEquivalent = sheetAreaCm2 > 0 ? totalAreaCm2 / sheetAreaCm2 : 0;
-      matBuyTotal = sheetsEquivalent * sheetBuyPrice;
-    } else if (state.materialMode === 'sheets') {
-      const rawSheets = Math.max(0, num($('calc-sheets-used').value, 0));
-      wastePct = Math.max(0, num($('calc-sheets-waste').value, 0));
-      sheetsEquivalent = rawSheets * (1 + wastePct / 100);
-      totalAreaCm2 = sheetsEquivalent * sheetAreaCm2;
-      matBuyTotal = sheetsEquivalent * sheetBuyPrice;
-    } else {
-      matBuyTotal = Math.max(0, num($('calc-fixed-mat-cost').value, 0));
-      sheetsEquivalent = sheetBuyPrice > 0 ? matBuyTotal / sheetBuyPrice : 0;
-      totalAreaCm2 = sheetsEquivalent * sheetAreaCm2;
-    }
-
+    const pieceW = Math.max(0, num($('calc-piece-w').value, 0));
+    const pieceH = Math.max(0, num($('calc-piece-h').value, 0));
+    const wastePct = Math.max(0, num($('calc-waste-pct').value, 0));
+    const totalAreaCm2 = pieceW * pieceH * qty * (1 + wastePct / 100);
+    const sheetsEquivalent = sheetAreaCm2 > 0 ? totalAreaCm2 / sheetAreaCm2 : 0;
+    const matBuyTotal = sheetsEquivalent * sheetBuyPrice;
     const matSellTotal = matBuyTotal * (1 + markupPct / 100);
 
     const cutEnabled = $('op-cut-enabled').checked;
@@ -991,12 +1253,11 @@
     const clientObj = getClientById(clientId);
     const clientName = $('job-client').value.trim() || (clientObj ? clientObj.name : '');
 
-    const delivered = $('job-delivered').checked;
-    const paidChecked = $('job-paid').checked;
-    let paidAmount = Math.max(0, num($('job-paid-amount').value, 0));
-    if (paidChecked) paidAmount = grandTotal;
-    else paidAmount = Math.min(grandTotal, paidAmount);
-    const paid = paidChecked || (grandTotal > 0 && paidAmount >= grandTotal - 0.01);
+    // Preserva stato consegna/pagamento se si sta modificando una commessa esistente
+    const existingEditing = state.editingJobId ? state.history.find((j) => j.id === state.editingJobId) : null;
+    const delivered = existingEditing ? Boolean(existingEditing.delivered) : false;
+    const paid = existingEditing ? Boolean(existingEditing.paid) : false;
+    const paidAmount = existingEditing ? getJobPaidAmount({ ...existingEditing, grandTotal }) : 0;
     const balanceDue = round2(Math.max(0, grandTotal - paidAmount));
 
     return {
@@ -1018,12 +1279,10 @@
       sheetH,
       sheetBuyPrice,
       markupPct,
-      materialMode: state.materialMode,
-      pieceW: num($('calc-piece-w').value, 0),
-      pieceH: num($('calc-piece-h').value, 0),
+      materialMode: 'area',
+      pieceW,
+      pieceH,
       wastePct,
-      sheetsUsedInput: num($('calc-sheets-used').value, 0),
-      fixedMatCostInput: num($('calc-fixed-mat-cost').value, 0),
       totalAreaCm2,
       sheetsEquivalent: round3(sheetsEquivalent),
       matBuyTotal,
@@ -1078,9 +1337,9 @@
 
     const mat = getSelectedMaterial();
     const sheetM2 = (c.sheetW * c.sheetH) / 10000;
-    const sheetSell = c.sheetBuyPrice * (1 + c.markupPct / 100);
-    $('calc-mat-sheet-info').textContent = `Foglio: ${c.sheetW} × ${c.sheetH} cm (${formatNumber(sheetM2, 2)} m²)`;
-    $('calc-mat-unit-preview').textContent = `Vendita foglio (+${c.markupPct}%): ${formatEuro(sheetSell)}`;
+
+    // Aggiorna visualizzatore ingombro 90x60 cm ad ogni modifica
+    renderNesting90x60(c, mat);
 
     const wholeCount = Math.max(1, Math.ceil(Math.max(0.001, c.sheetsEquivalent)));
     const wholeHint = $('calc-whole-sheet-hint');
@@ -1100,11 +1359,6 @@
     stockBar.classList.remove('stock-warn', 'stock-danger');
     if (remaining < 0) stockBar.classList.add('stock-danger');
     else if (mat && remaining <= num(mat.minStock, 0)) stockBar.classList.add('stock-warn');
-
-    $('m-area-total').textContent = `${formatNumber(c.totalAreaCm2, 0)} cm²`;
-    $('m-sheets-eq').textContent = `${formatNumber(c.sheetsEquivalent, 2)} fogli`;
-    $('m-buy-total').textContent = formatEuro(c.matBuyTotal);
-    $('m-sell-total').textContent = formatEuro(c.matSellTotal);
 
     $('cut-cost-preview').textContent = formatEuro(c.cutTotalCost);
     $('engrave-cost-preview').textContent = formatEuro(c.engraveTotalCost);
@@ -1144,15 +1398,6 @@
     $('sum-grand-total').textContent = formatEuro(c.grandTotal);
     $('sum-unit-price').textContent = `${formatEuro(c.unitPrice)} / pz`;
 
-    const balEl = $('sum-balance-due');
-    if (c.balanceDue <= 0.009) {
-      balEl.textContent = 'Saldato (€ 0,00)';
-      balEl.className = 'balance-ok';
-    } else {
-      balEl.textContent = formatEuro(c.balanceDue);
-      balEl.className = 'balance-due';
-    }
-
     const denom = c.subtotal > 0 ? c.subtotal : 1;
     const pMat = (c.matSellTotal / denom) * 100;
     const pCut = (c.cutTotalCost / denom) * 100;
@@ -1182,17 +1427,11 @@
     $('job-client').value = '';
     $('job-qty').value = 1;
     $('job-date').value = todayISO();
-    $('job-paid-amount').value = 0;
-    $('job-delivered').checked = false;
-    $('job-paid').checked = false;
     if ($('calc-deduct-whole-sheet')) $('calc-deduct-whole-sheet').checked = false;
 
     $('calc-piece-w').value = 20;
     $('calc-piece-h').value = 15;
     $('calc-waste-pct').value = 15;
-    $('calc-sheets-used').value = 0.5;
-    $('calc-sheets-waste').value = 0;
-    $('calc-fixed-mat-cost').value = 2.00;
     $('op-cut-enabled').checked = true;
     $('cut-min').value = 4;
     $('cut-sec').value = 30;
@@ -1212,7 +1451,6 @@
     $('calc-vat-enabled').checked = false;
     $('calc-vat-rate').value = state.settings.defaultVatRate;
     $('calc-notes').value = '';
-    setMaterialMode('area');
     setTimeScope('per-piece');
     applySelectedMaterialDefaults();
     if (!silent) showToast('Calcolatore pronto per un nuovo calcolo');
@@ -1325,18 +1563,10 @@
     $('job-client').value = job.client || '';
     $('job-qty').value = job.qty || 1;
     $('job-date').value = job.date || todayISO();
-    $('job-delivered').checked = Boolean(job.delivered);
-    $('job-paid').checked = Boolean(job.paid);
-    $('job-paid-amount').value = getJobPaidAmount(job);
 
-    $('calc-mat-price').value = job.sheetBuyPrice;
-    $('calc-mat-markup').value = job.markupPct;
     $('calc-piece-w').value = job.pieceW ?? 20;
     $('calc-piece-h').value = job.pieceH ?? 15;
     $('calc-waste-pct').value = job.wastePct ?? 15;
-    $('calc-sheets-used').value = job.sheetsUsedInput ?? 0.5;
-    $('calc-sheets-waste').value = job.wastePct ?? 0;
-    $('calc-fixed-mat-cost').value = job.fixedMatCostInput ?? job.matBuyTotal;
 
     $('op-cut-enabled').checked = Boolean(job.cutEnabled);
     $('cut-min').value = job.cutMinInput ?? 0;
@@ -1364,7 +1594,6 @@
     $('calc-vat-rate').value = job.vatRate ?? state.settings.defaultVatRate;
     $('calc-notes').value = job.notes || '';
 
-    setMaterialMode(job.materialMode || 'area');
     setTimeScope(job.timeScope || 'per-piece');
     recalculate();
     switchTab('calculator');
@@ -2182,12 +2411,12 @@
       </div>`;
     } else {
       const CATEGORY_META = {
-        Legno: { label: 'Legno / Compensato', dot: 'dot-cat-legno', order: 1 },
-        Acrilico: { label: 'Acrilico / Plexiglass', dot: 'dot-cat-acrilico', order: 2 },
-        MDF: { label: 'MDF / HDF', dot: 'dot-cat-mdf', order: 3 },
-        Pelle: { label: 'Pelle / Cuoio / Feltro', dot: 'dot-cat-pelle', order: 4 },
-        Carta: { label: 'Carta / Cartone', dot: 'dot-cat-carta', order: 5 },
-        Altro: { label: 'Altro', dot: 'dot-cat-altro', order: 6 }
+        Legno: { label: 'Legno / Compensato', dot: 'dot-cat-legno', cls: 'cat-legno', order: 1 },
+        Acrilico: { label: 'Acrilico / Plexiglass', dot: 'dot-cat-acrilico', cls: 'cat-acrilico', order: 2 },
+        MDF: { label: 'MDF / HDF', dot: 'dot-cat-mdf', cls: 'cat-mdf', order: 3 },
+        Pelle: { label: 'Pelle / Cuoio / Feltro', dot: 'dot-cat-pelle', cls: 'cat-pelle', order: 4 },
+        Carta: { label: 'Carta / Cartone', dot: 'dot-cat-carta', cls: 'cat-carta', order: 5 },
+        Altro: { label: 'Altro', dot: 'dot-cat-altro', cls: 'cat-altro', order: 6 }
       };
 
       const groups = new Map();
@@ -2231,7 +2460,7 @@
                 <div class="mat-row-name">
                   <strong>${escapeHtml(mat.name)}</strong>
                   <span class="mat-thickness-badge">${formatNumber(mat.thickness, mat.thickness % 1 === 0 ? 0 : 1)} mm</span>
-                  ${mat.color ? `<span class="mat-color-tag">${escapeHtml(mat.color)}</span>` : ''}
+                  ${mat.color ? `<span class="mat-color-tag"><i class="color-swatch-dot" style="background:${getColorSwatchHex(mat.color)}"></i>${escapeHtml(mat.color)}</span>` : ''}
                 </div>
                 ${mat.notes ? `<span class="mat-row-notes">${escapeHtml(mat.notes)}</span>` : ''}
               </td>
@@ -2258,7 +2487,7 @@
         }).join('');
 
         const section = document.createElement('section');
-        section.className = 'mat-group-card';
+        section.className = `mat-group-card ${meta.cls || 'cat-altro'}`;
         section.innerHTML = `
           <div class="mat-group-header">
             <div class="mat-group-title-wrap">
@@ -3627,10 +3856,8 @@
 
     // Calculator live inputs
     const calcInputIds = [
-      'job-name', 'job-client', 'job-qty', 'job-date', 'job-paid-amount', 'job-delivered',
-      'calc-mat-price', 'calc-mat-markup', 'calc-deduct-whole-sheet',
+      'job-name', 'job-client', 'job-qty', 'job-date', 'calc-deduct-whole-sheet',
       'calc-piece-w', 'calc-piece-h', 'calc-waste-pct',
-      'calc-sheets-used', 'calc-sheets-waste', 'calc-fixed-mat-cost',
       'op-cut-enabled', 'cut-min', 'cut-sec', 'cut-rate', 'cut-notes',
       'op-engrave-enabled', 'engrave-min', 'engrave-sec', 'engrave-rate', 'engrave-notes',
       'setup-cost',
@@ -3644,12 +3871,6 @@
       el.addEventListener('change', recalculate);
     });
 
-    $('job-paid').addEventListener('change', () => {
-      const c = computeJob();
-      $('job-paid-amount').value = $('job-paid').checked ? round2(c.grandTotal) : 0;
-      recalculate();
-    });
-
     $('job-client-select').addEventListener('change', () => {
       const cli = getClientById($('job-client-select').value);
       if (cli) $('job-client').value = cli.name;
@@ -3658,9 +3879,6 @@
 
     $('calc-material-select').addEventListener('change', applySelectedMaterialDefaults);
 
-    document.querySelectorAll('#material-mode-switch .seg-btn').forEach((btn) => {
-      btn.addEventListener('click', () => setMaterialMode(btn.dataset.mode));
-    });
     document.querySelectorAll('#time-scope-switch .seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => setTimeScope(btn.dataset.scope));
     });

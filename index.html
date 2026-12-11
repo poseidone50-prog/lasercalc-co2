@@ -1306,6 +1306,144 @@
           </div>
         </div>
 
+        <!-- SCHEDA CONTO CLIENTE: TUTTE LE COMMESSE, ACCONTI, SALDO DEBITO & STORICO PAGAMENTI -->
+        <div class="card client-ledger-card mb-lg" id="rep-client-ledger-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="step-badge badge-assembly">€</span>
+              <div>
+                <h2 id="ledger-title">Conto Cliente — Commesse, Acconti &amp; Storico Pagamenti</h2>
+                <p class="card-desc" id="ledger-subtitle">Seleziona un cliente per vedere tutte le sue commesse, registrare acconti, saldare tutto il debito accumulato e consultare lo storico pagamenti.</p>
+              </div>
+            </div>
+            <div class="toolbar-actions">
+              <select id="ledger-client-quick" class="select-compact" title="Seleziona rapidamente un cliente">
+                <option value="all">— Scegli un cliente —</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Stato nessun cliente selezionato: elenco rapido cliccabile -->
+          <div id="ledger-picker-view">
+            <div id="ledger-client-pills" class="ledger-client-pills"></div>
+          </div>
+
+          <!-- Vista Conto Cliente selezionato -->
+          <div id="ledger-detail-view" class="hidden">
+            <!-- KPI Conto Cliente -->
+            <div class="ledger-kpis">
+              <div class="ledger-kpi">
+                <span>Commesse / Contratti</span>
+                <strong id="ledger-kpi-total">€ 0,00</strong>
+                <small id="ledger-kpi-count">0 lavori totali</small>
+              </div>
+              <div class="ledger-kpi kpi-paid">
+                <span>Totale Incassato</span>
+                <strong id="ledger-kpi-paid" class="text-success">€ 0,00</strong>
+                <small id="ledger-kpi-payments-count">0 pagamenti registrati</small>
+              </div>
+              <div class="ledger-kpi kpi-debt" id="ledger-kpi-debt-box">
+                <span>Debito Accumulato</span>
+                <strong id="ledger-kpi-debt" class="text-danger">€ 0,00</strong>
+                <small id="ledger-kpi-open-count">0 da saldare</small>
+              </div>
+            </div>
+
+            <!-- Modulo Inserimento Acconto / Saldo Totale -->
+            <div class="ledger-pay-box" id="ledger-pay-box">
+              <div class="ledger-pay-head">
+                <strong>Registra Acconto o Salda Debito Accumulato</strong>
+                <button type="button" class="btn btn-success btn-sm" id="btn-ledger-settle-all">
+                  ✓ Salda Tutto il Debito (<span id="ledger-settle-all-amount">€ 0,00</span>)
+                </button>
+              </div>
+              <div class="form-grid ledger-pay-grid">
+                <div class="field">
+                  <label for="ledger-pay-amount">Importo Acconto (€)</label>
+                  <div class="input-suffix">
+                    <input type="number" id="ledger-pay-amount" min="0.01" step="0.01" placeholder="Es. 20,00">
+                    <span>€</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ledger-pay-date">Data pagamento</label>
+                  <input type="date" id="ledger-pay-date">
+                </div>
+                <div class="field">
+                  <label for="ledger-pay-method">Metodo</label>
+                  <select id="ledger-pay-method">
+                    <option value="Contanti">Contanti</option>
+                    <option value="Bonifico">Bonifico</option>
+                    <option value="POS / Carta">POS / Carta</option>
+                    <option value="Altro">Altro</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ledger-pay-target">Applica a</label>
+                  <select id="ledger-pay-target">
+                    <option value="auto">Automatico (dalla più vecchia)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ledger-pay-note">Note (opzionale)</label>
+                  <input type="text" id="ledger-pay-note" placeholder="Es. Acconto in contanti, bonifico...">
+                </div>
+                <div class="field ledger-pay-btn-col">
+                  <label>&nbsp;</label>
+                  <button type="button" class="btn btn-primary" id="btn-ledger-add-payment">+ Registra Acconto</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Elenco di TUTTE le Commesse / Contratti del cliente -->
+            <div class="ledger-section">
+              <div class="ledger-section-head">
+                <h3>Tutte le Commesse &amp; Contratti del Cliente (<span id="ledger-orders-count">0</span>)</h3>
+                <span class="row-sub">Clicca <strong>+ Acconto</strong> per registrare un versamento sulla singola commessa o <strong>Salda</strong> per chiuderla</span>
+              </div>
+              <div class="table-wrap ledger-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Codice / Data</th>
+                      <th>Lavorazione / Materiale</th>
+                      <th>Stato</th>
+                      <th class="text-right">Totale</th>
+                      <th class="text-right">Incassato</th>
+                      <th class="text-right">Residuo</th>
+                      <th class="text-right">Azioni</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ledger-orders-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Storico Completo Acconti & Saldi -->
+            <div class="ledger-section">
+              <div class="ledger-section-head">
+                <h3>Storico Acconti &amp; Saldi (<span id="ledger-history-count">0</span> movimenti)</h3>
+                <span class="row-sub">Registro cronologico di tutti gli acconti e saldi incassati da questo cliente</span>
+              </div>
+              <div class="table-wrap ledger-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Data</th>
+                      <th>Tipo</th>
+                      <th>Commessa / Contratto</th>
+                      <th>Metodo &amp; Note</th>
+                      <th class="text-right">Importo</th>
+                      <th class="text-right">Azione</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ledger-payments-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- GRAFICI INTERATTIVI (Quando lavori con un cliente + Top Clienti / Materiali) -->
         <div class="charts-grid mb-lg">
           <div class="card">
@@ -1403,6 +1541,7 @@
           <div class="card table-card">
             <div class="card-pad-header">
               <h3>Riepilogo per Cliente (Periodo filtrato)</h3>
+              <span class="row-sub">Clicca su un cliente per aprire tutte le sue commesse, acconti e storico pagamenti</span>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -1413,6 +1552,7 @@
                     <th class="text-right">Totale</th>
                     <th class="text-right">Incassato</th>
                     <th class="text-right">Debito</th>
+                    <th class="text-right">Conto</th>
                   </tr>
                 </thead>
                 <tbody id="rep-clients-tbody"></tbody>

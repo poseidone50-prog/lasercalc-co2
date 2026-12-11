@@ -280,6 +280,11 @@
 
   function getJobPaidAmount(job) {
     const total = Math.max(0, num(job.grandTotal));
+    if (Array.isArray(job.payments) && job.payments.length > 0) {
+      const pSum = round2(job.payments.reduce((s, p) => s + Math.max(0, num(p.amount)), 0));
+      if (job.paid && pSum < total) return round2(total);
+      return round2(Math.min(total, pSum));
+    }
     if (job.paid) return round2(total);
     return round2(Math.min(total, Math.max(0, num(job.paidAmount))));
   }
@@ -287,6 +292,239 @@
   function getJobBalance(job) {
     const total = Math.max(0, num(job.grandTotal));
     return round2(Math.max(0, total - getJobPaidAmount(job)));
+  }
+
+  function syncJobPaymentFields(job) {
+    const total = round2(Math.max(0, num(job.grandTotal)));
+    const list = Array.isArray(job.payments) ? job.payments : [];
+    const sum = round2(list.reduce((s, p) => s + Math.max(0, num(p.amount)), 0));
+    job.payments = list;
+    job.paidAmount = round2(Math.min(total, sum));
+    job.balanceDue = round2(Math.max(0, total - job.paidAmount));
+    job.paid = total > 0 ? job.balanceDue <= 0.009 : Boolean(job.paid);
+    job.paidAt = job.paid ? (job.paidAt || new Date().toISOString()) : null;
+  }
+
+  function ensureJobLegacyPaymentMigrated(job) {
+    job.payments = Array.isArray(job.payments) ? job.payments : [];
+    if (job.payments.length === 0) {
+      const existingPaid = getJobPaidAmount(job);
+      if (existingPaid > 0.009) {
+        job.payments.push({
+          id: `pay-legacy-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          date: String(job.paidAt || job.date || todayISO()).slice(0, 10),
+          amount: round2(existingPaid),
+          type: existingPaid >= round2(num(job.grandTotal)) - 0.009 ? 'saldo' : 'acconto',
+          method: 'Contanti',
+          note: 'Pagamento precedente registrato'
+        });
+      }
+    }
+  }
+
+  function addPaymentToDoc(kind, docId, { amount, date, method = 'Contanti', note = '', batchId = null }) {
+    const payDate = date || todayISO();
+    const cleanMethod = method || 'Contanti';
+    const cleanNote = String(note || '').trim();
+    const reqAmt = round2(Math.max(0, num(amount)));
+    if (reqAmt <= 0.009) return { applied: 0, settled: false, code: '' };
+
+    if (kind === 'commessa') {
+      const job = state.history.find((j) => j.id === docId);
+      if (!job) return { applied: 0, settled: false, code: '' };
+      ensureJobLegacyPaymentMigrated(job);
+      const balBefore = getJobBalance(job);
+      if (balBefore <= 0.009) return { applied: 0, settled: true, code: job.orderCode || 'COM' };
+      const applied = round2(Math.min(reqAmt, balBefore));
+      const balAfter = round2(Math.max(0, balBefore - applied));
+      const payType = balAfter <= 0.009 ? 'saldo' : 'acconto';
+      job.payments.push({
+        id: `pay-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+        date: payDate,
+        amount: applied,
+        type: payType,
+        method: cleanMethod,
+        note: cleanNote,
+        batchId
+      });
+      syncJobPaymentFields(job);
+      saveHistory();
+      return { applied, settled: balAfter <= 0.009, code: job.orderCode || 'COM' };
+    }
+
+    if (kind === 'contratto') {
+      const ctr = state.contracts.find((c) => c.id === docId);
+      if (!ctr) return { applied: 0, settled: false, code: '' };
+      const tBefore = computeContractTotals(ctr);
+      if (tBefore.balance <= 0.009) return { applied: 0, settled: true, code: ctr.contractNumber || 'CTR' };
+      const applied = round2(Math.min(reqAmt, tBefore.balance));
+      const balAfter = round2(Math.max(0, tBefore.balance - applied));
+      ctr.deposits = Array.isArray(ctr.deposits) ? ctr.deposits : [];
+      ctr.deposits.push({
+        id: `dep-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+        date: payDate,
+        amount: applied,
+        type: balAfter <= 0.009 ? 'saldo' : 'acconto',
+        method: cleanMethod,
+        note: cleanNote || (balAfter <= 0.009 ? 'Saldo' : 'Acconto'),
+        batchId
+      });
+      ctr.paid = computeContractTotals(ctr).balance <= 0.009;
+      saveContracts();
+      return { applied, settled: balAfter <= 0.009, code: ctr.contractNumber || 'CTR' };
+    }
+
+    return { applied: 0, settled: false, code: '' };
+  }
+
+  function recordClientPayment(clientKey, { amount, date, method = 'Contanti', note = '', target = 'auto' }) {
+    const openDocs = getActiveRevenueEntries()
+      .filter((e) => e.clientKey === clientKey && e.balance > 0.009)
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+
+    if (openDocs.length === 0) return { appliedTotal: 0, settledCount: 0, affectedCodes: [] };
+
+    const totalOpen = round2(openDocs.reduce((s, d) => s + d.balance, 0));
+    let remaining = round2(Math.min(Math.max(0, num(amount)), totalOpen));
+    if (remaining <= 0.009) return { appliedTotal: 0, settledCount: 0, affectedCodes: [] };
+
+    const orderedQueue = [];
+    if (target && target !== 'auto') {
+      const [tKind, tId] = target.split(':');
+      const primary = openDocs.find((d) => d.kind === tKind && d.id === tId);
+      if (primary) orderedQueue.push(primary);
+      openDocs.forEach((d) => {
+        if (!primary || d.id !== primary.id || d.kind !== primary.kind) orderedQueue.push(d);
+      });
+    } else {
+      orderedQueue.push(...openDocs);
+    }
+
+    const batchId = orderedQueue.length > 1 && remaining > orderedQueue[0].balance
+      ? `batch-${Date.now()}`
+      : null;
+
+    let appliedTotal = 0;
+    let settledCount = 0;
+    const affectedCodes = [];
+
+    for (const doc of orderedQueue) {
+      if (remaining <= 0.009) break;
+      const res = addPaymentToDoc(doc.kind, doc.id, {
+        amount: remaining,
+        date,
+        method,
+        note,
+        batchId
+      });
+      if (res.applied > 0) {
+        appliedTotal = round2(appliedTotal + res.applied);
+        remaining = round2(Math.max(0, remaining - res.applied));
+        if (res.settled) settledCount += 1;
+        if (res.code) affectedCodes.push(res.code);
+      }
+    }
+
+    return { appliedTotal, settledCount, affectedCodes };
+  }
+
+  function deletePaymentEntry(kind, docId, paymentId) {
+    if (kind === 'commessa') {
+      const job = state.history.find((j) => j.id === docId);
+      if (!job) return false;
+      if (paymentId === '__legacy__') {
+        job.payments = [];
+        job.paid = false;
+        job.paidAmount = 0;
+        job.balanceDue = round2(num(job.grandTotal));
+        job.paidAt = null;
+      } else {
+        job.payments = (Array.isArray(job.payments) ? job.payments : []).filter((p) => p.id !== paymentId);
+        syncJobPaymentFields(job);
+      }
+      saveHistory();
+      return true;
+    }
+
+    if (kind === 'contratto') {
+      const ctr = state.contracts.find((c) => c.id === docId);
+      if (!ctr) return false;
+      ctr.deposits = Array.isArray(ctr.deposits) ? ctr.deposits : [];
+      const idx = ctr.deposits.findIndex((d, i) => (d.id || `idx-${i}`) === paymentId);
+      if (idx >= 0) {
+        ctr.deposits.splice(idx, 1);
+      }
+      ctr.paid = computeContractTotals(ctr).balance <= 0.009;
+      saveContracts();
+      return true;
+    }
+
+    return false;
+  }
+
+  function getClientPaymentHistory(clientKey) {
+    const entries = getActiveRevenueEntries().filter((e) => e.clientKey === clientKey);
+    const items = [];
+
+    entries.forEach((doc) => {
+      if (doc.kind === 'commessa') {
+        const job = doc.raw;
+        const list = Array.isArray(job.payments) ? job.payments : [];
+        if (list.length > 0) {
+          list.forEach((p, idx) => {
+            items.push({
+              kind: 'commessa',
+              docId: job.id,
+              docCode: doc.code,
+              docTitle: doc.refLabel,
+              paymentId: p.id || `pay-idx-${idx}`,
+              date: p.date || doc.date || todayISO(),
+              amount: round2(num(p.amount)),
+              type: p.type || 'acconto',
+              method: p.method || 'Contanti',
+              note: p.note || ''
+            });
+          });
+        } else if (doc.paid > 0.009) {
+          items.push({
+            kind: 'commessa',
+            docId: job.id,
+            docCode: doc.code,
+            docTitle: doc.refLabel,
+            paymentId: '__legacy__',
+            date: String(job.paidAt || doc.date || todayISO()).slice(0, 10),
+            amount: doc.paid,
+            type: doc.balance <= 0.009 ? 'saldo' : 'acconto',
+            method: 'Contanti',
+            note: 'Pagamento registrato'
+          });
+        }
+      } else if (doc.kind === 'contratto') {
+        const ctr = doc.raw;
+        const deps = Array.isArray(ctr.deposits) ? ctr.deposits : [];
+        deps.forEach((d, idx) => {
+          if (num(d.amount) <= 0) return;
+          items.push({
+            kind: 'contratto',
+            docId: ctr.id,
+            docCode: doc.code,
+            docTitle: doc.refLabel,
+            paymentId: d.id || `idx-${idx}`,
+            date: d.date || doc.date || todayISO(),
+            amount: round2(num(d.amount)),
+            type: d.type || (String(d.note || '').toLowerCase().includes('saldo') ? 'saldo' : 'acconto'),
+            method: d.method || 'Contanti',
+            note: d.note || ''
+          });
+        });
+      }
+    });
+
+    return items.sort((a, b) => {
+      const cmp = String(b.date || '').localeCompare(String(a.date || ''));
+      if (cmp !== 0) return cmp;
+      return String(b.paymentId || '').localeCompare(String(a.paymentId || ''));
+    });
   }
 
   function computeContractTotals(ctr) {
@@ -351,6 +589,7 @@
       delivered,
       quoteCode: j.quoteCode || `PREV-${year}-${String(index + 1).padStart(3, '0')}`,
       orderCode: stage === 'commessa' ? (j.orderCode || `COM-${year}-${String(index + 1).padStart(3, '0')}`) : (j.orderCode || null),
+      payments: Array.isArray(j.payments) ? j.payments : [],
       stockDeducted: Boolean(j.stockDeducted),
       stockDeductedSheets: round3(num(j.stockDeductedSheets, 0))
     };
@@ -1264,12 +1503,13 @@
     const clientObj = getClientById(clientId);
     const clientName = $('job-client').value.trim() || (clientObj ? clientObj.name : '');
 
-    // Preserva stato consegna/pagamento se si sta modificando una commessa esistente
+    // Preserva stato consegna/pagamento e storico acconti se si sta modificando una commessa esistente
     const existingEditing = state.editingJobId ? state.history.find((j) => j.id === state.editingJobId) : null;
     const delivered = existingEditing ? Boolean(existingEditing.delivered) : false;
-    const paid = existingEditing ? Boolean(existingEditing.paid) : false;
-    const paidAmount = existingEditing ? getJobPaidAmount({ ...existingEditing, grandTotal }) : 0;
+    const payments = existingEditing && Array.isArray(existingEditing.payments) ? existingEditing.payments : [];
+    const paidAmount = existingEditing ? getJobPaidAmount({ ...existingEditing, payments, grandTotal }) : 0;
     const balanceDue = round2(Math.max(0, grandTotal - paidAmount));
+    const paid = existingEditing ? (balanceDue <= 0.009 && (existingEditing.paid || paidAmount > 0)) : false;
 
     return {
       jobName: $('job-name').value.trim() || 'Lavorazione Laser CO2',
@@ -1281,6 +1521,7 @@
       paid,
       paidAmount: round2(paidAmount),
       balanceDue,
+      payments,
       materialId: mat ? mat.id : null,
       materialLabel: materialDisplayName(mat),
       materialCategory: mat ? mat.category : '',
@@ -1895,11 +2136,37 @@
       job.deliveredAt = chk.checked ? new Date().toISOString() : null;
       showToast(chk.checked ? `Commessa ${job.orderCode} segnata come CONSEGNATA` : `Commessa ${job.orderCode} rimessa da consegnare`);
     } else if (field === 'paid') {
-      job.paid = chk.checked;
-      job.paidAmount = chk.checked ? round2(num(job.grandTotal)) : 0;
-      job.balanceDue = chk.checked ? 0 : round2(num(job.grandTotal));
-      job.paidAt = chk.checked ? new Date().toISOString() : null;
-      showToast(chk.checked ? `Commessa ${job.orderCode} segnata come PAGATA` : `Commessa ${job.orderCode} segnata da pagare`);
+      if (chk.checked) {
+        const bal = getJobBalance(job);
+        if (bal > 0.009) {
+          addPaymentToDoc('commessa', job.id, {
+            amount: bal,
+            date: todayISO(),
+            method: 'Contanti',
+            note: 'Saldo rapido da Commesse'
+          });
+        } else {
+          job.paid = true;
+          job.paidAt = new Date().toISOString();
+          saveHistory();
+        }
+        showToast(`Commessa ${job.orderCode} segnata come PAGATA`);
+      } else {
+        const hasPays = Array.isArray(job.payments) && job.payments.length > 0;
+        if (hasPays && !confirm(`Azzerare anche gli ${job.payments.length} pagamenti/acconti registrati nello storico per la commessa ${job.orderCode}?`)) {
+          chk.checked = true;
+          return;
+        }
+        job.payments = [];
+        job.paid = false;
+        job.paidAmount = 0;
+        job.balanceDue = round2(num(job.grandTotal));
+        job.paidAt = null;
+        saveHistory();
+        showToast(`Commessa ${job.orderCode} segnata da pagare`);
+      }
+      renderOrders();
+      return;
     }
     saveHistory();
     renderOrders();
@@ -2446,8 +2713,16 @@
     $('ctr-notes').value = job.notes || '';
 
     const paidAmt = getJobPaidAmount(job);
-    if (paidAmt > 0) {
-      state.contractDeposits = [{ date: job.date || todayISO(), amount: paidAmt, note: 'Versamento iniziale' }];
+    if (Array.isArray(job.payments) && job.payments.length > 0) {
+      state.contractDeposits = job.payments.map((p) => ({
+        id: p.id || `dep-${Date.now()}`,
+        date: p.date || job.date || todayISO(),
+        amount: round2(num(p.amount)),
+        method: p.method || 'Contanti',
+        note: p.note || (p.type === 'saldo' ? 'Saldo' : 'Acconto')
+      }));
+    } else if (paidAmt > 0) {
+      state.contractDeposits = [{ date: job.date || todayISO(), amount: paidAmt, method: 'Contanti', note: 'Versamento iniziale' }];
     }
 
     renderContractItems();
@@ -3030,17 +3305,239 @@
     docs.forEach((e) => {
       if (!clientMap.has(e.clientKey)) clientMap.set(e.clientKey, e.clientName);
     });
+    const sortedClients = [...clientMap.entries()].sort((a, b) => a[1].localeCompare(b[1], 'it'));
     cSel.innerHTML = '<option value="all">Tutti i clienti</option>';
-    [...clientMap.entries()]
-      .sort((a, b) => a[1].localeCompare(b[1], 'it'))
-      .forEach(([key, name]) => {
+    sortedClients.forEach(([key, name]) => {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = name;
+      cSel.appendChild(opt);
+    });
+    if (prevC && (prevC === 'all' || clientMap.has(prevC))) {
+      cSel.value = prevC;
+    }
+
+    const qSel = $('ledger-client-quick');
+    if (qSel) {
+      qSel.innerHTML = '<option value="all">— Scegli un cliente —</option>';
+      sortedClients.forEach(([key, name]) => {
         const opt = document.createElement('option');
         opt.value = key;
         opt.textContent = name;
-        cSel.appendChild(opt);
+        qSel.appendChild(opt);
       });
-    if (prevC && (prevC === 'all' || clientMap.has(prevC))) {
-      cSel.value = prevC;
+      qSel.value = cSel.value || 'all';
+    }
+  }
+
+  function selectClientInReports(clientKey, { scrollToLedger = true, preselectTarget = null } = {}) {
+    if ($('rep-client')) $('rep-client').value = clientKey || 'all';
+    if ($('ledger-client-quick')) $('ledger-client-quick').value = clientKey || 'all';
+    renderReports();
+    if (preselectTarget && $('ledger-pay-target')) {
+      const optExists = [...$('ledger-pay-target').options].some((o) => o.value === preselectTarget);
+      if (optExists) $('ledger-pay-target').value = preselectTarget;
+    }
+    if (scrollToLedger && $('rep-client-ledger-card')) {
+      $('rep-client-ledger-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (preselectTarget && $('ledger-pay-amount')) {
+      setTimeout(() => $('ledger-pay-amount').focus(), 250);
+    }
+  }
+
+  function renderClientLedger(clientKey) {
+    const pickerView = $('ledger-picker-view');
+    const detailView = $('ledger-detail-view');
+    const titleEl = $('ledger-title');
+    const subEl = $('ledger-subtitle');
+    const pillsEl = $('ledger-client-pills');
+    if (!pickerView || !detailView) return;
+
+    const allRevenue = getActiveRevenueEntries();
+
+    if (!clientKey || clientKey === 'all') {
+      pickerView.classList.remove('hidden');
+      detailView.classList.add('hidden');
+      titleEl.textContent = 'Conto Cliente — Commesse, Acconti & Storico Pagamenti';
+      subEl.textContent = 'Seleziona un cliente per vedere tutte le sue commesse, inserire acconti, saldare tutto il debito accumulato e consultare lo storico.';
+
+      // Build clickable client summary pills
+      const map = new Map();
+      state.clients.forEach((c) => {
+        map.set(c.id, { key: c.id, name: c.name, count: 0, total: 0, paid: 0, debt: 0 });
+      });
+      allRevenue.forEach((e) => {
+        if (!map.has(e.clientKey)) {
+          map.set(e.clientKey, { key: e.clientKey, name: e.clientName, count: 0, total: 0, paid: 0, debt: 0 });
+        }
+        const row = map.get(e.clientKey);
+        row.count += 1;
+        row.total = round2(row.total + e.total);
+        row.paid = round2(row.paid + e.paid);
+        row.debt = round2(row.debt + e.balance);
+      });
+
+      const list = [...map.values()]
+        .filter((r) => r.count > 0 || state.clients.some((c) => c.id === r.key))
+        .sort((a, b) => (b.debt - a.debt) || (b.total - a.total) || a.name.localeCompare(b.name, 'it'));
+
+      if (list.length === 0) {
+        pillsEl.innerHTML = '<div class="empty-inline">Nessun cliente con commesse registrate finora.</div>';
+      } else {
+        pillsEl.innerHTML = list.map((c) => `
+          <button type="button" class="ledger-client-pill ${c.debt > 0.009 ? 'has-debt' : ''}" data-open-ledger="${escapeHtml(c.key)}">
+            <span class="lcp-name">${escapeHtml(c.name)}</span>
+            <span class="lcp-meta">${c.count} comm. · Tot. ${formatEuro(c.total)}</span>
+            ${c.debt > 0.009
+              ? `<span class="lcp-badge debt">Debito ${formatEuro(c.debt)}</span>`
+              : `<span class="lcp-badge ok">${c.count > 0 ? 'Saldato' : '0 commesse'}</span>`}
+          </button>
+        `).join('');
+      }
+      return;
+    }
+
+    // Specific client selected
+    pickerView.classList.add('hidden');
+    detailView.classList.remove('hidden');
+
+    const clientDocs = allRevenue.filter((e) => e.clientKey === clientKey);
+    const cliObj = getClientById(clientKey) || (clientDocs[0] ? clientDocs[0].clientObj : null);
+    const clientName = cliObj
+      ? cliObj.name
+      : (clientDocs[0] ? clientDocs[0].clientName : ($('rep-client')?.options[$('rep-client').selectedIndex]?.textContent || 'Cliente'));
+    const contact = cliObj ? [cliObj.phone, cliObj.email, cliObj.city].filter(Boolean).join(' · ') : '';
+
+    const totAmount = round2(clientDocs.reduce((s, d) => s + d.total, 0));
+    const totPaid = round2(clientDocs.reduce((s, d) => s + d.paid, 0));
+    const totDebt = round2(clientDocs.reduce((s, d) => s + d.balance, 0));
+    const openDocs = clientDocs.filter((d) => d.balance > 0.009);
+    const payHistory = getClientPaymentHistory(clientKey);
+
+    titleEl.textContent = `Conto Cliente: ${clientName}`;
+    subEl.textContent = contact
+      ? `${contact} · Tutte le commesse, acconti e storico pagamenti`
+      : 'Tutte le commesse del cliente, gestione acconti, saldo debito accumulato e storico pagamenti';
+
+    $('ledger-kpi-total').textContent = formatEuro(totAmount);
+    $('ledger-kpi-count').textContent = `${clientDocs.length} ${clientDocs.length === 1 ? 'commessa/contratto' : 'commesse/contratti'}`;
+    $('ledger-kpi-paid').textContent = formatEuro(totPaid);
+    $('ledger-kpi-payments-count').textContent = `${payHistory.length} ${payHistory.length === 1 ? 'movimento registrato' : 'movimenti registrati'}`;
+    $('ledger-kpi-debt').textContent = formatEuro(totDebt);
+    $('ledger-kpi-debt').className = totDebt > 0.009 ? 'text-danger' : 'text-success';
+    $('ledger-kpi-open-count').textContent = openDocs.length > 0
+      ? `${openDocs.length} ${openDocs.length === 1 ? 'documento aperto' : 'documenti aperti'}`
+      : 'Nessun debito aperto';
+
+    const payBox = $('ledger-pay-box');
+    if (totDebt <= 0.009) {
+      payBox.classList.add('hidden');
+    } else {
+      payBox.classList.remove('hidden');
+      $('ledger-settle-all-amount').textContent = formatEuro(totDebt);
+      if ($('ledger-pay-date') && !$('ledger-pay-date').value) {
+        $('ledger-pay-date').value = todayISO();
+      }
+      const targetSel = $('ledger-pay-target');
+      const prevTarget = targetSel.value;
+      targetSel.innerHTML = `<option value="auto">Automatico — dalla più vecchia (Debito tot. ${formatEuro(totDebt)})</option>`;
+      openDocs
+        .slice()
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+        .forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = `${d.kind}:${d.id}`;
+          opt.textContent = `${d.code} · ${d.refLabel} (Residuo ${formatEuro(d.balance)})`;
+          targetSel.appendChild(opt);
+        });
+      if (prevTarget && [...targetSel.options].some((o) => o.value === prevTarget)) {
+        targetSel.value = prevTarget;
+      }
+    }
+
+    // Table 1: All Commesse & Contratti of this client
+    $('ledger-orders-count').textContent = clientDocs.length;
+    const oTbody = $('ledger-orders-tbody');
+    oTbody.innerHTML = '';
+
+    if (clientDocs.length === 0) {
+      oTbody.innerHTML = '<tr><td colspan="7" class="text-center muted" style="padding:18px;">Nessuna commessa o contratto registrato per questo cliente.</td></tr>';
+    } else {
+      clientDocs.forEach((d) => {
+        const badgeCls = d.kind === 'contratto' ? 'code-ctr' : 'code-com';
+        const delivPill = d.delivered
+          ? '<span class="op-pill pill-engrave">Consegnato</span>'
+          : '<span class="op-pill" style="background:#f1f5f9;color:#475569">Da consegnare</span>';
+        const payPill = d.balance <= 0.009
+          ? '<span class="op-pill" style="background:var(--success-soft);color:var(--success)">Saldato</span>'
+          : (d.paid > 0.009
+            ? '<span class="op-pill" style="background:#fff7ed;color:#c2410c">Acconto</span>'
+            : '<span class="op-pill" style="background:var(--danger-soft);color:var(--danger)">Da pagare</span>');
+        const qtyStr = d.kind === 'commessa' && d.raw?.qty ? ` (${d.raw.qty} pz)` : '';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="nowrap">
+            <span class="code-badge ${badgeCls}">${escapeHtml(d.code)}</span><br>
+            <span class="row-sub">${formatDateIT(d.date)}</span>
+          </td>
+          <td>
+            <span class="row-title">${escapeHtml(d.refLabel)}${qtyStr}</span>
+            <span class="row-sub">${escapeHtml(d.materialLabel || '')}</span>
+          </td>
+          <td><div class="ops-inline" style="margin-top:0;">${delivPill}${payPill}</div></td>
+          <td class="text-right nowrap"><strong>${formatEuro(d.total)}</strong></td>
+          <td class="text-right nowrap text-success">${formatEuro(d.paid)}</td>
+          <td class="text-right nowrap ${d.balance > 0.009 ? 'text-danger' : 'muted'}"><strong>${formatEuro(d.balance)}</strong></td>
+          <td class="text-right">
+            <div class="table-actions">
+              ${d.balance > 0.009 ? `<button type="button" class="btn btn-outline-accent btn-sm" data-ledger-deposit="${escapeHtml(d.kind)}:${escapeHtml(d.id)}" title="Inserisci un acconto su questa commessa">+ Acconto</button>` : ''}
+              ${d.balance > 0.009 ? `<button type="button" class="btn btn-success-soft btn-sm" data-debt-pay="${escapeHtml(d.kind)}:${escapeHtml(d.id)}" title="Salda l'intero residuo di questa commessa">Salda</button>` : ''}
+              ${d.kind === 'commessa' ? `<button type="button" class="btn btn-secondary btn-sm" data-ledger-print="${escapeHtml(d.id)}" title="Stampa Commessa">Stampa</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" data-debt-open="${escapeHtml(d.kind)}:${escapeHtml(d.id)}">Apri</button>
+            </div>
+          </td>
+        `;
+        oTbody.appendChild(tr);
+      });
+    }
+
+    // Table 2: Complete Payment / Deposit History
+    $('ledger-history-count').textContent = payHistory.length;
+    const pTbody = $('ledger-payments-tbody');
+    pTbody.innerHTML = '';
+
+    if (payHistory.length === 0) {
+      pTbody.innerHTML = '<tr><td colspan="6" class="text-center muted" style="padding:18px;">Nessun acconto o saldo registrato finora per questo cliente.</td></tr>';
+    } else {
+      payHistory.forEach((p) => {
+        const isSaldo = p.type === 'saldo';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="nowrap">${formatDateIT(p.date)}</td>
+          <td class="nowrap">
+            <span class="op-pill" style="${isSaldo
+              ? 'background:var(--success-soft);color:var(--success)'
+              : 'background:#fff7ed;color:#c2410c'}">${isSaldo ? 'Saldo' : 'Acconto'}</span>
+          </td>
+          <td>
+            <span class="code-badge ${p.kind === 'contratto' ? 'code-ctr' : 'code-com'}">${escapeHtml(p.docCode)}</span>
+            <span class="row-sub" style="margin-left:5px;">${escapeHtml(p.docTitle)}</span>
+          </td>
+          <td>
+            <strong>${escapeHtml(p.method)}</strong>
+            ${p.note ? `<span class="row-sub"> · ${escapeHtml(p.note)}</span>` : ''}
+          </td>
+          <td class="text-right nowrap text-success"><strong>+ ${formatEuro(p.amount)}</strong></td>
+          <td class="text-right">
+            <button type="button" class="btn btn-danger-ghost btn-sm"
+              data-del-pay="${escapeHtml(p.kind)}|${escapeHtml(p.docId)}|${escapeHtml(p.paymentId)}"
+              title="Elimina / storna questo pagamento">×</button>
+          </td>
+        `;
+        pTbody.appendChild(tr);
+      });
     }
   }
 
@@ -3270,6 +3767,9 @@
     $('rep-kpi-margin').textContent = formatEuro(marginSum);
     $('rep-kpi-conv').textContent = `Conversione: ${convRate}%`;
 
+    // Client Ledger (Commesse, Acconti, Saldo Cumulativo & Storico Pagamenti)
+    renderClientLedger(clientFilter);
+
     // Charts
     const clientSel = $('rep-client');
     const selectedClientLabel = clientFilter !== 'all'
@@ -3378,7 +3878,11 @@
                 <strong>${escapeHtml(group.clientName)}</strong>
                 <span class="row-sub">${escapeHtml(contact || `${group.docs.length} documento/i da saldare`)}</span>
               </div>
-              <div class="debt-client-amount">Da saldare: ${formatEuro(group.totalDebt)}</div>
+              <div class="debt-header-right">
+                <div class="debt-client-amount">Da saldare: ${formatEuro(group.totalDebt)}</div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-ledger="${escapeHtml(group.clientKey)}">Conto &amp; Acconti</button>
+                <button type="button" class="btn btn-success btn-sm" data-settle-client="${escapeHtml(group.clientKey)}">Salda Tutto</button>
+              </div>
             </div>
             <div>
               ${group.docs.map((d) => `
@@ -3390,6 +3894,7 @@
                   </div>
                   <div class="debt-doc-actions">
                     <strong class="text-danger">${formatEuro(d.balance)}</strong>
+                    <button type="button" class="btn btn-outline-accent btn-sm" data-quick-deposit="${escapeHtml(group.clientKey)}|${escapeHtml(d.kind)}:${escapeHtml(d.id)}">+ Acconto</button>
                     <button type="button" class="btn btn-success-soft btn-sm" data-debt-pay="${escapeHtml(d.kind)}:${escapeHtml(d.id)}">Segna Saldato</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-debt-open="${escapeHtml(d.kind)}:${escapeHtml(d.id)}">Apri</button>
                   </div>
@@ -3433,7 +3938,7 @@
     const byClient = new Map();
     filteredRevenue.forEach((e) => {
       if (!byClient.has(e.clientKey)) {
-        byClient.set(e.clientKey, { name: e.clientName, count: 0, total: 0, paid: 0, debt: 0 });
+        byClient.set(e.clientKey, { key: e.clientKey, name: e.clientName, count: 0, total: 0, paid: 0, debt: 0 });
       }
       const row = byClient.get(e.clientKey);
       row.count += 1;
@@ -3443,7 +3948,7 @@
     });
 
     if (byClient.size === 0) {
-      cliTbody.innerHTML = '<tr><td colspan="5" class="text-center muted" style="padding:20px;">Nessuna commessa o contratto nel periodo.</td></tr>';
+      cliTbody.innerHTML = '<tr><td colspan="6" class="text-center muted" style="padding:20px;">Nessuna commessa o contratto nel periodo.</td></tr>';
     } else {
       [...byClient.values()]
         .sort((a, b) => b.total - a.total)
@@ -3452,9 +3957,12 @@
           tr.innerHTML = `
             <td><strong>${escapeHtml(r.name)}</strong></td>
             <td>${r.count}</td>
-            <td class="text-right">${formatEuro(r.total)}</td>
-            <td class="text-right text-success">${formatEuro(r.paid)}</td>
-            <td class="text-right ${r.debt > 0.009 ? 'text-danger' : 'muted'}"><strong>${formatEuro(r.debt)}</strong></td>
+            <td class="text-right nowrap">${formatEuro(r.total)}</td>
+            <td class="text-right nowrap text-success">${formatEuro(r.paid)}</td>
+            <td class="text-right nowrap ${r.debt > 0.009 ? 'text-danger' : 'muted'}"><strong>${formatEuro(r.debt)}</strong></td>
+            <td class="text-right">
+              <button type="button" class="btn btn-secondary btn-sm" data-open-ledger="${escapeHtml(r.key)}">Conto &amp; Acconti</button>
+            </td>
           `;
           cliTbody.appendChild(tr);
         });
@@ -3462,6 +3970,73 @@
   }
 
   function handleReportTableOrDebtAction(e) {
+    const openLedgerBtn = e.target.closest('button[data-open-ledger]');
+    if (openLedgerBtn) {
+      selectClientInReports(openLedgerBtn.dataset.openLedger, { scrollToLedger: true });
+      return;
+    }
+
+    const quickDepBtn = e.target.closest('button[data-quick-deposit]');
+    if (quickDepBtn) {
+      const [cKey, target] = quickDepBtn.dataset.quickDeposit.split('|');
+      selectClientInReports(cKey, { scrollToLedger: true, preselectTarget: target });
+      return;
+    }
+
+    const ledgerDepBtn = e.target.closest('button[data-ledger-deposit]');
+    if (ledgerDepBtn) {
+      const target = ledgerDepBtn.dataset.ledgerDeposit;
+      if ($('ledger-pay-target')) $('ledger-pay-target').value = target;
+      if ($('ledger-pay-box')) {
+        $('ledger-pay-box').classList.remove('hidden');
+        $('ledger-pay-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      if ($('ledger-pay-amount')) $('ledger-pay-amount').focus();
+      return;
+    }
+
+    const ledgerPrintBtn = e.target.closest('button[data-ledger-print]');
+    if (ledgerPrintBtn) {
+      const job = state.history.find((j) => j.id === ledgerPrintBtn.dataset.ledgerPrint);
+      if (job) printQuote(job, 'client');
+      return;
+    }
+
+    const settleClientBtn = e.target.closest('button[data-settle-client]');
+    if (settleClientBtn) {
+      const cKey = settleClientBtn.dataset.settleClient;
+      const openDocs = getActiveRevenueEntries().filter((d) => d.clientKey === cKey && d.balance > 0.009);
+      const totDebt = round2(openDocs.reduce((s, d) => s + d.balance, 0));
+      if (totDebt <= 0.009) return;
+      const cName = openDocs[0]?.clientName || 'questo cliente';
+      if (!confirm(`Saldare tutto il debito accumulato di ${cName} (${formatEuro(totDebt)} su ${openDocs.length} commesse/contratti)?`)) return;
+      const res = recordClientPayment(cKey, {
+        amount: totDebt,
+        date: todayISO(),
+        method: 'Contanti',
+        note: 'Saldo totale debito accumulato',
+        target: 'auto'
+      });
+      if (res.appliedTotal > 0) {
+        showToast(`Saldato tutto il debito di ${cName}: ${formatEuro(res.appliedTotal)}`);
+        renderOrders();
+        renderReports();
+      }
+      return;
+    }
+
+    const delPayBtn = e.target.closest('button[data-del-pay]');
+    if (delPayBtn) {
+      const [kind, docId, payId] = delPayBtn.dataset.delPay.split('|');
+      if (!confirm('Eliminare questo pagamento dallo storico e riaprire il relativo residuo?')) return;
+      if (deletePaymentEntry(kind, docId, payId)) {
+        showToast('Pagamento stornato dallo storico');
+        renderOrders();
+        renderReports();
+      }
+      return;
+    }
+
     const promoteBtn = e.target.closest('button[data-sr-promote]');
     if (promoteBtn) {
       promoteQuoteToOrder(promoteBtn.dataset.srPromote);
@@ -3472,29 +4047,38 @@
     const payBtn = e.target.closest('button[data-debt-pay]');
     if (payBtn) {
       const [kind, id] = payBtn.dataset.debtPay.split(':');
+      const method = ($('ledger-pay-method') && $('ledger-pay-method').value) || 'Contanti';
+      const payDate = ($('ledger-pay-date') && $('ledger-pay-date').value) || todayISO();
       if (kind === 'commessa') {
         const job = state.history.find((j) => j.id === id);
         if (job) {
-          job.paid = true;
-          job.paidAmount = round2(num(job.grandTotal));
-          job.balanceDue = 0;
-          job.paidAt = new Date().toISOString();
-          saveHistory();
+          const bal = getJobBalance(job);
+          if (bal > 0.009) {
+            addPaymentToDoc('commessa', job.id, {
+              amount: bal,
+              date: payDate,
+              method,
+              note: 'Saldo commessa'
+            });
+          }
           showToast(`Saldata commessa ${job.orderCode}`);
         }
       } else if (kind === 'contratto') {
         const ctr = state.contracts.find((c) => c.id === id);
         if (ctr) {
           const t = computeContractTotals(ctr);
-          if (t.balance > 0) {
-            ctr.deposits = Array.isArray(ctr.deposits) ? ctr.deposits : [];
-            ctr.deposits.push({ date: todayISO(), amount: t.balance, note: 'Saldo finale' });
+          if (t.balance > 0.009) {
+            addPaymentToDoc('contratto', ctr.id, {
+              amount: t.balance,
+              date: payDate,
+              method,
+              note: 'Saldo finale'
+            });
           }
-          ctr.paid = true;
-          saveContracts();
           showToast(`Saldato contratto ${ctr.contractNumber}`);
         }
       }
+      renderOrders();
       renderReports();
       return;
     }
@@ -3510,6 +4094,62 @@
         switchTab('contracts');
       }
     }
+  }
+
+  function handleLedgerAddPayment() {
+    const clientKey = $('rep-client').value;
+    if (!clientKey || clientKey === 'all') {
+      showToast('Seleziona prima un cliente');
+      return;
+    }
+    const amount = round2(num($('ledger-pay-amount').value, 0));
+    if (amount <= 0.009) {
+      showToast('Inserisci un importo valido maggiore di 0 €');
+      $('ledger-pay-amount').focus();
+      return;
+    }
+    const date = $('ledger-pay-date').value || todayISO();
+    const method = $('ledger-pay-method').value || 'Contanti';
+    const note = ($('ledger-pay-note').value || '').trim();
+    const target = $('ledger-pay-target').value || 'auto';
+
+    const res = recordClientPayment(clientKey, { amount, date, method, note, target });
+    if (res.appliedTotal <= 0.009) {
+      showToast('Nessun debito aperto da coprire per questo cliente');
+      return;
+    }
+
+    $('ledger-pay-amount').value = '';
+    $('ledger-pay-note').value = '';
+    renderOrders();
+    renderReports();
+    showToast(`Registrato incasso di ${formatEuro(res.appliedTotal)} (${res.affectedCodes.join(', ')})`);
+  }
+
+  function handleLedgerSettleAll() {
+    const clientKey = $('rep-client').value;
+    if (!clientKey || clientKey === 'all') return;
+    const openDocs = getActiveRevenueEntries().filter((d) => d.clientKey === clientKey && d.balance > 0.009);
+    const totDebt = round2(openDocs.reduce((s, d) => s + d.balance, 0));
+    if (totDebt <= 0.009) {
+      showToast('Il cliente non ha debiti aperti');
+      return;
+    }
+    const clientName = openDocs[0]?.clientName || 'questo cliente';
+    const date = $('ledger-pay-date').value || todayISO();
+    const method = $('ledger-pay-method').value || 'Contanti';
+    const note = ($('ledger-pay-note').value || '').trim() || 'Saldo totale debito accumulato';
+
+    if (!confirm(`Confermi il saldo totale del debito accumulato di ${clientName}: ${formatEuro(totDebt)} (${method}, ${formatDateIT(date)})?`)) {
+      return;
+    }
+
+    const res = recordClientPayment(clientKey, { amount: totDebt, date, method, note, target: 'auto' });
+    $('ledger-pay-amount').value = '';
+    $('ledger-pay-note').value = '';
+    renderOrders();
+    renderReports();
+    showToast(`Saldato tutto il debito di ${clientName}: ${formatEuro(res.appliedTotal)}`);
   }
 
   // ================= Print / PDF =================
@@ -3850,8 +4490,69 @@
     const year = $('rep-year').value;
     const month = $('rep-month').value;
     const clientSel = $('rep-client');
+    const clientKey = clientSel.value;
     const clientLabel = clientSel.options[clientSel.selectedIndex]?.textContent || 'Tutti i clienti';
     const periodLabel = `${month === 'all' ? 'Tutti i mesi' : MONTHS_IT[parseInt(month, 10) - 1]} · ${year === 'all' ? 'Tutti gli anni' : year}`;
+
+    // Build clean print-ready client summary rows (without UI action column)
+    const cliRowsHtml = [...$('rep-clients-tbody').querySelectorAll('tr')].map((tr) => {
+      const tds = [...tr.querySelectorAll('td')];
+      if (tds.length < 5) return tr.outerHTML;
+      return `<tr>${tds.slice(0, 5).map((td) => td.outerHTML).join('')}</tr>`;
+    }).join('');
+
+    let clientLedgerPrintHtml = '';
+    if (clientKey && clientKey !== 'all') {
+      const cDocs = getActiveRevenueEntries().filter((e) => e.clientKey === clientKey);
+      const cPays = getClientPaymentHistory(clientKey);
+      const totD = round2(cDocs.reduce((s, d) => s + d.total, 0));
+      const paidD = round2(cDocs.reduce((s, d) => s + d.paid, 0));
+      const balD = round2(cDocs.reduce((s, d) => s + d.balance, 0));
+
+      clientLedgerPrintHtml = `
+        <h3>Estratto Conto Cliente: ${escapeHtml(clientLabel)}</h3>
+        <div class="print-meta">
+          <div><strong>Totale Commesse/Contratti:</strong> ${formatEuro(totD)} (${cDocs.length} doc.)</div>
+          <div><strong>Totale Incassato:</strong> ${formatEuro(paidD)}</div>
+          <div><strong>Debito Residuo:</strong> ${formatEuro(balD)}</div>
+          <div><strong>Movimenti Pagamento:</strong> ${cPays.length}</div>
+        </div>
+        <table class="print-table">
+          <thead>
+            <tr><th>Codice</th><th>Data</th><th>Lavorazione</th><th class="num">Totale</th><th class="num">Incassato</th><th class="num">Residuo</th></tr>
+          </thead>
+          <tbody>
+            ${cDocs.length > 0 ? cDocs.map((d) => `
+              <tr>
+                <td>${escapeHtml(d.code)}</td>
+                <td>${formatDateIT(d.date)}</td>
+                <td>${escapeHtml(d.refLabel)}</td>
+                <td class="num">${formatEuro(d.total)}</td>
+                <td class="num">${formatEuro(d.paid)}</td>
+                <td class="num"><strong>${formatEuro(d.balance)}</strong></td>
+              </tr>
+            `).join('') : '<tr><td colspan="6">Nessuna commessa registrata</td></tr>'}
+          </tbody>
+        </table>
+        <h3>Storico Acconti &amp; Saldi — ${escapeHtml(clientLabel)}</h3>
+        <table class="print-table">
+          <thead>
+            <tr><th>Data</th><th>Tipo</th><th>Documento</th><th>Metodo / Note</th><th class="num">Importo</th></tr>
+          </thead>
+          <tbody>
+            ${cPays.length > 0 ? cPays.map((p) => `
+              <tr>
+                <td>${formatDateIT(p.date)}</td>
+                <td>${p.type === 'saldo' ? 'Saldo' : 'Acconto'}</td>
+                <td>${escapeHtml(p.docCode)} · ${escapeHtml(p.docTitle)}</td>
+                <td>${escapeHtml(p.method)}${p.note ? ' · ' + escapeHtml(p.note) : ''}</td>
+                <td class="num"><strong>${formatEuro(p.amount)}</strong></td>
+              </tr>
+            `).join('') : '<tr><td colspan="5">Nessun pagamento registrato</td></tr>'}
+          </tbody>
+        </table>
+      `;
+    }
 
     const sheet = $('print-sheet');
     sheet.innerHTML = `
@@ -3876,6 +4577,8 @@
           <div><strong>Consegnati:</strong> ${$('rep-kpi-delivered').textContent} (${$('rep-kpi-laser').textContent})</div>
         </div>
 
+        ${clientLedgerPrintHtml}
+
         <h3>${escapeHtml($('chart-monthly-title').textContent)}</h3>
         <div style="margin-bottom:16px;">${$('chart-monthly-svg').innerHTML}</div>
 
@@ -3884,7 +4587,7 @@
           <thead>
             <tr><th>Cliente</th><th>Doc.</th><th class="num">Totale</th><th class="num">Incassato</th><th class="num">Debito</th></tr>
           </thead>
-          <tbody>${$('rep-clients-tbody').innerHTML}</tbody>
+          <tbody>${cliRowsHtml}</tbody>
         </table>
 
         <h3>Dettaglio Mensile (${escapeHtml($('rep-monthly-year-label').textContent)})</h3>
@@ -4300,6 +5003,36 @@
     });
     $('rep-search-tbody').addEventListener('click', handleReportTableOrDebtAction);
     $('rep-debts-list').addEventListener('click', handleReportTableOrDebtAction);
+    $('rep-clients-tbody').addEventListener('click', handleReportTableOrDebtAction);
+    if ($('ledger-client-pills')) {
+      $('ledger-client-pills').addEventListener('click', handleReportTableOrDebtAction);
+    }
+    if ($('ledger-orders-tbody')) {
+      $('ledger-orders-tbody').addEventListener('click', handleReportTableOrDebtAction);
+    }
+    if ($('ledger-payments-tbody')) {
+      $('ledger-payments-tbody').addEventListener('click', handleReportTableOrDebtAction);
+    }
+    if ($('ledger-client-quick')) {
+      $('ledger-client-quick').addEventListener('change', (e) => {
+        $('rep-client').value = e.target.value;
+        renderReports();
+      });
+    }
+    if ($('btn-ledger-add-payment')) {
+      $('btn-ledger-add-payment').addEventListener('click', handleLedgerAddPayment);
+    }
+    if ($('btn-ledger-settle-all')) {
+      $('btn-ledger-settle-all').addEventListener('click', handleLedgerSettleAll);
+    }
+    if ($('ledger-pay-amount')) {
+      $('ledger-pay-amount').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleLedgerAddPayment();
+        }
+      });
+    }
     $('btn-print-report').addEventListener('click', printCurrentReport);
 
     // Settings

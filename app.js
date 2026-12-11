@@ -1650,7 +1650,7 @@
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td>
+        <td class="nowrap">
           <span class="code-badge code-prev">${escapeHtml(job.quoteCode || 'PREV')}</span><br>
           <span class="row-sub">${formatDateIT(job.date)}</span>
         </td>
@@ -1661,18 +1661,18 @@
         <td>
           <strong>${escapeHtml(job.materialLabel)}</strong><br>
           <span class="row-sub">${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)</span>
+          ${opsHtml ? `<div class="ops-inline">${opsHtml}</div>` : ''}
         </td>
-        <td>${opsHtml || '<span class="muted">—</span>'}</td>
-        <td class="text-right">
+        <td class="text-right nowrap">
           <strong>${formatEuro(job.grandTotal)}</strong><br>
           <span class="row-sub">${formatEuro(job.unitPrice)}/pz</span>
         </td>
         <td class="text-right">
           <div class="table-actions">
-            <button type="button" class="btn btn-success btn-sm" data-q-action="promote" data-id="${escapeHtml(job.id)}">Passa a Commessa →</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-q-action="edit" data-id="${escapeHtml(job.id)}">Modifica</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-q-action="print" data-id="${escapeHtml(job.id)}">Stampa</button>
-            <button type="button" class="btn btn-danger-ghost btn-sm" data-q-action="delete" data-id="${escapeHtml(job.id)}">×</button>
+            <button type="button" class="btn btn-success btn-sm" data-q-action="promote" data-id="${escapeHtml(job.id)}" title="Conferma in Commessa e scarica il materiale">Passa a Commessa →</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-q-action="edit" data-id="${escapeHtml(job.id)}" title="Riapri e modifica nel Calcolatore">Modifica</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-q-action="print" data-id="${escapeHtml(job.id)}" title="Stampa preventivo cliente">Stampa</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" data-q-action="delete" data-id="${escapeHtml(job.id)}" title="Elimina preventivo">×</button>
           </div>
         </td>
       `;
@@ -1755,7 +1755,7 @@
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td>
+        <td class="nowrap">
           <span class="code-badge code-com">${escapeHtml(job.orderCode || 'COM')}</span><br>
           <span class="row-sub">${formatDateIT(job.date)}</span>
         </td>
@@ -1773,18 +1773,18 @@
             : 'Non scaricato'}</span>
         </td>
         <td class="text-center">
-          <label class="tbl-check ${job.delivered ? 'is-done' : ''}">
-            <input type="checkbox" data-o-toggle="delivered" data-id="${escapeHtml(job.id)}" ${job.delivered ? 'checked' : ''}>
-            <span>${job.delivered ? 'Consegnato' : 'Da consegnare'}</span>
-          </label>
+          <div class="order-status-stack">
+            <label class="tbl-check ${job.delivered ? 'is-done' : ''}">
+              <input type="checkbox" data-o-toggle="delivered" data-id="${escapeHtml(job.id)}" ${job.delivered ? 'checked' : ''}>
+              <span>${job.delivered ? 'Consegnato' : 'Da consegnare'}</span>
+            </label>
+            <label class="tbl-check ${isPaid ? 'is-paid' : 'is-unpaid'}">
+              <input type="checkbox" data-o-toggle="paid" data-id="${escapeHtml(job.id)}" ${isPaid ? 'checked' : ''}>
+              <span>${isPaid ? 'Pagato' : (paidAmt > 0 ? 'Acconto' : 'Da pagare')}</span>
+            </label>
+          </div>
         </td>
-        <td class="text-center">
-          <label class="tbl-check ${isPaid ? 'is-paid' : 'is-unpaid'}">
-            <input type="checkbox" data-o-toggle="paid" data-id="${escapeHtml(job.id)}" ${isPaid ? 'checked' : ''}>
-            <span>${isPaid ? 'Pagato' : (paidAmt > 0 ? 'Acconto' : 'Da pagare')}</span>
-          </label>
-        </td>
-        <td class="text-right">
+        <td class="text-right nowrap">
           <strong>${formatEuro(job.grandTotal)}</strong><br>
           ${bal > 0.009
             ? `<span class="row-sub text-danger">Residuo: ${formatEuro(bal)}</span>`
@@ -1793,10 +1793,10 @@
         <td class="text-right">
           <div class="table-actions">
             <button type="button" class="btn btn-outline-accent btn-sm" data-o-action="unload1" data-id="${escapeHtml(job.id)}" title="Scarica 1 foglio intero aggiuntivo dal magazzino">-1 Foglio</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-o-action="edit" data-id="${escapeHtml(job.id)}">Modifica</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-o-action="print" data-id="${escapeHtml(job.id)}">Stampa</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-o-action="edit" data-id="${escapeHtml(job.id)}" title="Modifica nel Calcolatore">Modifica</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-o-action="print" data-id="${escapeHtml(job.id)}" title="Stampa scheda cliente">Stampa</button>
             <button type="button" class="btn btn-secondary btn-sm" data-o-action="contract" data-id="${escapeHtml(job.id)}">${linkedCtr ? 'Apri Contr.' : 'Contratto'}</button>
-            <button type="button" class="btn btn-danger-ghost btn-sm" data-o-action="delete" data-id="${escapeHtml(job.id)}">×</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" data-o-action="delete" data-id="${escapeHtml(job.id)}" title="Elimina commessa">×</button>
           </div>
         </td>
       `;

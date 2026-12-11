@@ -1242,12 +1242,23 @@
     const vatEnabled = $('calc-vat-enabled').checked;
     const vatRate = Math.max(0, num($('calc-vat-rate').value, 22));
     const vatValue = vatEnabled ? netTotal * (vatRate / 100) : 0;
-    const grandTotal = round2(netTotal + vatValue);
+    const calculatedTotal = round2(netTotal + vatValue);
+
+    const customInputEl = $('calc-custom-final-total');
+    const rawCustomStr = customInputEl ? String(customInputEl.value || '').trim().replace(',', '.') : '';
+    const parsedCustom = rawCustomStr !== '' ? Number(rawCustomStr) : NaN;
+    const hasCustomFinalTotal = rawCustomStr !== '' && Number.isFinite(parsedCustom) && parsedCustom >= 0;
+    const customFinalTotal = hasCustomFinalTotal ? round2(parsedCustom) : null;
+
+    const grandTotal = hasCustomFinalTotal ? customFinalTotal : calculatedTotal;
     const unitPrice = grandTotal / qty;
+    const effectiveNetTotal = hasCustomFinalTotal
+      ? (vatEnabled && vatRate > 0 ? round2(grandTotal / (1 + vatRate / 100)) : grandTotal)
+      : netTotal;
 
     const rawDirectCost = matBuyTotal + machineRawCost + assemblyExtraCost;
-    const grossProfit = netTotal - rawDirectCost;
-    const marginPct = netTotal > 0 ? (grossProfit / netTotal) * 100 : 0;
+    const grossProfit = effectiveNetTotal - rawDirectCost;
+    const marginPct = effectiveNetTotal > 0 ? (grossProfit / effectiveNetTotal) * 100 : 0;
 
     const clientId = $('job-client-select').value || '';
     const clientObj = getClientById(clientId);
@@ -1318,9 +1329,13 @@
       discountPct,
       discountValue,
       netTotal,
+      effectiveNetTotal,
       vatEnabled,
       vatRate,
       vatValue,
+      calculatedTotal,
+      customFinalTotal,
+      hasCustomFinalTotal,
       grandTotal,
       unitPrice,
       rawDirectCost,
@@ -1369,7 +1384,20 @@
     $('sum-material-pill').textContent = `${c.materialLabel}${c.client ? ' · ' + c.client : ''}`;
     $('sum-qty-pill').textContent = `${c.qty} pz`;
 
-    $('sum-mat-detail').textContent = `(${formatEuro(c.matBuyTotal)} + ${c.markupPct}%)`;
+    if ($('sum-prod-format')) {
+      $('sum-prod-format').textContent = `${formatNumber(c.sheetW, 0)} × ${formatNumber(c.sheetH, 0)} cm (${formatNumber(sheetM2, 2)} m²)`;
+    }
+    if ($('sum-prod-buy')) {
+      $('sum-prod-buy').textContent = `${formatEuro(c.sheetBuyPrice)} / foglio`;
+    }
+    if ($('sum-prod-markup')) {
+      $('sum-prod-markup').textContent = `+${formatNumber(c.markupPct, 0)}%`;
+    }
+    if ($('sum-prod-usage')) {
+      $('sum-prod-usage').textContent = `${formatNumber(c.sheetsEquivalent, 2)} lastre (${formatNumber(c.totalAreaCm2, 0)} cm²)`;
+    }
+
+    $('sum-mat-detail').textContent = `(Acq. ${formatEuro(c.matBuyTotal)} + ${c.markupPct}%)`;
     $('sum-mat-price').textContent = formatEuro(c.matSellTotal);
 
     $('sum-cut-time').textContent = c.cutEnabled ? formatMinutes(c.totalCutMinutes) : 'disattivo';
@@ -1395,6 +1423,33 @@
     $('sum-vat-label').textContent = `IVA (${c.vatRate}%)`;
     $('sum-vat-val').textContent = formatEuro(c.vatValue);
 
+    $('sum-raw-cost').textContent = formatEuro(c.rawDirectCost);
+    if ($('sum-raw-detail')) {
+      const parts = [
+        `Acq. mat. ${formatEuro(c.matBuyTotal)}`,
+        `Macchina ${formatEuro(c.machineRawCost)}`
+      ];
+      if (c.assemblyExtraCost > 0) parts.push(`Extra ${formatEuro(c.assemblyExtraCost)}`);
+      $('sum-raw-detail').textContent = parts.join(' · ');
+    }
+    if ($('sum-calc-total')) {
+      $('sum-calc-total').textContent = formatEuro(c.calculatedTotal);
+    }
+
+    const customInput = $('calc-custom-final-total');
+    if (customInput) {
+      customInput.placeholder = `Calcolato: ${formatEuro(c.calculatedTotal)}`;
+    }
+    if ($('btn-reset-custom-total')) {
+      $('btn-reset-custom-total').classList.toggle('hidden', !c.hasCustomFinalTotal);
+    }
+    if ($('sum-price-mode-badge')) {
+      $('sum-price-mode-badge').classList.toggle('hidden', !c.hasCustomFinalTotal);
+    }
+    if ($('sum-unit-qty')) {
+      $('sum-unit-qty').textContent = c.qty;
+    }
+
     $('sum-grand-total').textContent = formatEuro(c.grandTotal);
     $('sum-unit-price').textContent = `${formatEuro(c.unitPrice)} / pz`;
 
@@ -1414,8 +1469,8 @@
     $('pct-engrave').textContent = `${Math.round(pEng)}%`;
     $('pct-assembly').textContent = `${Math.round(pAss)}%`;
 
-    $('sum-raw-cost').textContent = formatEuro(c.rawDirectCost);
     $('sum-profit').textContent = `${formatEuro(c.grossProfit)} (${formatNumber(c.marginPct, 0)}%)`;
+    $('sum-profit').classList.toggle('text-danger', c.grossProfit < 0);
   }
 
   function resetCalculator(silent = false) {
@@ -1451,6 +1506,7 @@
     $('calc-vat-enabled').checked = false;
     $('calc-vat-rate').value = state.settings.defaultVatRate;
     $('calc-notes').value = '';
+    if ($('calc-custom-final-total')) $('calc-custom-final-total').value = '';
     setTimeScope('per-piece');
     applySelectedMaterialDefaults();
     if (!silent) showToast('Calcolatore pronto per un nuovo calcolo');
@@ -1593,6 +1649,11 @@
     $('calc-vat-enabled').checked = Boolean(job.vatEnabled);
     $('calc-vat-rate').value = job.vatRate ?? state.settings.defaultVatRate;
     $('calc-notes').value = job.notes || '';
+    if ($('calc-custom-final-total')) {
+      $('calc-custom-final-total').value = job.hasCustomFinalTotal && job.customFinalTotal != null
+        ? job.customFinalTotal
+        : '';
+    }
 
     setTimeScope(job.timeScope || 'per-piece');
     recalculate();
@@ -1648,6 +1709,12 @@
         job.assemblyEnabled ? `<span class="op-pill pill-assembly">M ${formatMinutes(job.totalAssemblyMinutes)}</span>` : ''
       ].filter(Boolean).join('');
 
+      const calcTotal = job.calculatedTotal != null ? job.calculatedTotal : job.grandTotal;
+      const isCustom = Boolean(job.hasCustomFinalTotal && job.customFinalTotal != null);
+      const buySheetInfo = job.sheetBuyPrice != null
+        ? `Acq. foglio ${formatEuro(job.sheetBuyPrice)} · Rincaro +${formatNumber(job.markupPct || 0, 0)}%`
+        : '';
+
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td class="nowrap">
@@ -1660,18 +1727,19 @@
         </td>
         <td>
           <strong>${escapeHtml(job.materialLabel)}</strong><br>
-          <span class="row-sub">${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)</span>
+          <span class="row-sub">${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)${buySheetInfo ? ' · ' + buySheetInfo : ''}</span>
           ${opsHtml ? `<div class="ops-inline">${opsHtml}</div>` : ''}
         </td>
         <td class="text-right nowrap">
-          <strong>${formatEuro(job.grandTotal)}</strong><br>
-          <span class="row-sub">${formatEuro(job.unitPrice)}/pz</span>
+          <strong>${formatEuro(job.grandTotal)}</strong>${isCustom ? ' <span class="custom-tag">Mod.</span>' : ''}<br>
+          <span class="row-sub">${formatEuro(job.unitPrice)}/pz</span><br>
+          <span class="row-sub">Spese ${formatEuro(job.rawDirectCost)} · Rinc. ${formatEuro(calcTotal)}</span>
         </td>
         <td class="text-right">
           <div class="table-actions">
             <button type="button" class="btn btn-success btn-sm" data-q-action="promote" data-id="${escapeHtml(job.id)}" title="Conferma in Commessa e scarica il materiale">Passa a Commessa →</button>
             <button type="button" class="btn btn-secondary btn-sm" data-q-action="edit" data-id="${escapeHtml(job.id)}" title="Riapri e modifica nel Calcolatore">Modifica</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-q-action="print" data-id="${escapeHtml(job.id)}" title="Stampa preventivo cliente">Stampa</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-q-action="print" data-id="${escapeHtml(job.id)}" title="Stampa preventivo con dati prodotto, spese e rincaro">Stampa</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" data-q-action="delete" data-id="${escapeHtml(job.id)}" title="Elimina preventivo">×</button>
           </div>
         </td>
@@ -1693,7 +1761,7 @@
     } else if (action === 'edit') {
       loadJobIntoCalculator(job);
     } else if (action === 'print') {
-      printQuote(job, 'client');
+      printQuote(job, 'internal');
     } else if (action === 'delete') {
       if (confirm(`Eliminare il preventivo "${job.jobName}"?`)) {
         state.history = state.history.filter((j) => j.id !== id);
@@ -1753,6 +1821,14 @@
         ? state.contracts.find((c) => c.id === job.linkedContractId)
         : null;
 
+      const workTags = [
+        job.cutEnabled ? '<span class="op-pill pill-cut">Taglio Laser</span>' : '',
+        job.engraveEnabled ? '<span class="op-pill pill-engrave">Incisione Laser</span>' : '',
+        num(job.setupCost) > 0 ? '<span class="op-pill" style="background:#f1f5f9;color:#334155">Preparazione file</span>' : '',
+        job.assemblyEnabled ? '<span class="op-pill pill-assembly">Montaggio / Finitura</span>' : ''
+      ].filter(Boolean).join('');
+      const unitFinal = job.qty > 0 ? (num(job.grandTotal) / job.qty) : num(job.grandTotal);
+
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td class="nowrap">
@@ -1765,11 +1841,12 @@
           ${linkedCtr ? `<br><span class="linked-badge">Contratto ${escapeHtml(linkedCtr.contractNumber || 'collegato')}</span>` : ''}
         </td>
         <td>
-          <strong>${escapeHtml(job.materialLabel)}</strong><br>
+          <strong>${escapeHtml(job.materialLabel)}</strong>
+          ${workTags ? `<div class="ops-inline">${workTags}</div>` : ''}
           <span class="row-sub">${job.stockDeducted
             ? (job.stockDeductedLabel
               ? `Scaricato: ${escapeHtml(job.stockDeductedLabel)}`
-              : `Scaricato: ${formatSheetsCount(job.stockDeductedSheets)} fogli (${formatNumber(job.totalAreaCm2, 0)} cm²)`)
+              : `Scaricato: ${formatSheetsCount(job.stockDeductedSheets)} fogli`)
             : 'Non scaricato'}</span>
         </td>
         <td class="text-center">
@@ -1786,6 +1863,7 @@
         </td>
         <td class="text-right nowrap">
           <strong>${formatEuro(job.grandTotal)}</strong><br>
+          <span class="row-sub"><strong>${formatEuro(unitFinal)}/pz</strong> (${job.qty} pz)</span><br>
           ${bal > 0.009
             ? `<span class="row-sub text-danger">Residuo: ${formatEuro(bal)}</span>`
             : `<span class="row-sub text-success">Saldato</span>`}
@@ -1794,7 +1872,7 @@
           <div class="table-actions">
             <button type="button" class="btn btn-outline-accent btn-sm" data-o-action="unload1" data-id="${escapeHtml(job.id)}" title="Scarica 1 foglio intero aggiuntivo dal magazzino">-1 Foglio</button>
             <button type="button" class="btn btn-secondary btn-sm" data-o-action="edit" data-id="${escapeHtml(job.id)}" title="Modifica nel Calcolatore">Modifica</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-o-action="print" data-id="${escapeHtml(job.id)}" title="Stampa scheda cliente">Stampa</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-o-action="print" data-id="${escapeHtml(job.id)}" title="Stampa Commessa senza prezzi singoli (solo voci e totale / pezzi)">Stampa</button>
             <button type="button" class="btn btn-secondary btn-sm" data-o-action="contract" data-id="${escapeHtml(job.id)}">${linkedCtr ? 'Apri Contr.' : 'Contratto'}</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" data-o-action="delete" data-id="${escapeHtml(job.id)}" title="Elimina commessa">×</button>
           </div>
@@ -2348,12 +2426,16 @@
 
     const details = [
       job.materialLabel,
-      job.cutEnabled ? `Taglio ${formatMinutes(job.totalCutMinutes)}` : '',
-      job.engraveEnabled ? `Incisione ${formatMinutes(job.totalEngraveMinutes)}` : '',
-      job.assemblyEnabled ? `Montaggio/Finitura` : ''
+      job.cutEnabled ? 'Taglio Laser CO2' : '',
+      job.engraveEnabled ? 'Incisione Laser CO2' : '',
+      num(job.setupCost) > 0 ? 'Preparazione file' : '',
+      job.assemblyEnabled ? 'Montaggio/Finitura' : ''
     ].filter(Boolean).join(' · ');
 
-    const netUnit = job.qty > 0 ? round2(job.netTotal / job.qty) : round2(job.netTotal);
+    const baseNet = job.effectiveNetTotal != null
+      ? num(job.effectiveNetTotal)
+      : (job.vatEnabled && num(job.vatRate) > 0 ? round2(num(job.grandTotal) / (1 + num(job.vatRate) / 100)) : num(job.grandTotal));
+    const netUnit = job.qty > 0 ? round2(baseNet / job.qty) : round2(baseNet);
     state.contractItems = [{
       description: `${job.jobName} (${details})`,
       quantity: job.qty || 1,
@@ -3440,15 +3522,121 @@
     const cli = getClientById(job.clientId);
     const paidAmt = getJobPaidAmount(job);
     const bal = getJobBalance(job);
+    const qty = Math.max(1, num(job.qty, 1));
+    const calcTotal = job.calculatedTotal != null ? num(job.calculatedTotal) : num(job.grandTotal);
+    const isCustom = Boolean(job.hasCustomFinalTotal && job.customFinalTotal != null);
+    const finalTotal = num(job.grandTotal);
+    const unitFinal = finalTotal / qty;
 
+    if (!isInternal) {
+      // STAMPA COMMESSA / CLIENTE: solo descrizione voci (materiale, laser, montaggio, ecc.) SENZA prezzi singoli;
+      // solo prezzo finale del lavoro diviso per gli oggetti ordinati.
+      const workItems = [];
+      workItems.push(`
+        <tr>
+          <td>
+            <strong>Materiale:</strong> ${escapeHtml(job.materialLabel)}
+            ${job.pieceW && job.pieceH ? `<br><small>Dimensione singolo oggetto: ${formatNumber(job.pieceW, 1)} × ${formatNumber(job.pieceH, 1)} cm</small>` : ''}
+          </td>
+        </tr>
+      `);
+
+      if (job.cutEnabled) {
+        workItems.push(`
+          <tr>
+            <td>
+              <strong>Lavorazione Taglio Laser CO2</strong>
+              ${job.cutNotes ? `<br><small>${escapeHtml(job.cutNotes)}</small>` : ''}
+            </td>
+          </tr>
+        `);
+      }
+
+      if (job.engraveEnabled) {
+        workItems.push(`
+          <tr>
+            <td>
+              <strong>Lavorazione Incisione Laser CO2</strong>
+              ${job.engraveNotes ? `<br><small>${escapeHtml(job.engraveNotes)}</small>` : ''}
+            </td>
+          </tr>
+        `);
+      }
+
+      if (num(job.setupCost) > 0) {
+        workItems.push(`
+          <tr>
+            <td><strong>Preparazione file e piazzamento macchina</strong></td>
+          </tr>
+        `);
+      }
+
+      if (job.assemblyEnabled) {
+        workItems.push(`
+          <tr>
+            <td>
+              <strong>Montaggio, finitura e accessori</strong>
+              ${job.assemblyNotes ? `<br><small>${escapeHtml(job.assemblyNotes)}</small>` : ''}
+            </td>
+          </tr>
+        `);
+      }
+
+      sheet.innerHTML = `
+        <div class="print-doc">
+          <div class="print-contract-bar"><div class="bar-left"></div><div class="bar-right"></div></div>
+          <div class="print-header">
+            <div>
+              <h1>${escapeHtml(shop)}</h1>
+              <div>${isOrder ? 'SCHEDA COMMESSA LAVORAZIONE LASER CO2' : 'PROPOSTA LAVORAZIONE LASER CO2'}</div>
+              ${state.settings.shopDetails ? `<small>${escapeHtml(state.settings.shopDetails)}</small>` : ''}
+            </div>
+            <div style="text-align:right">
+              <div><strong>Rif.:</strong> ${escapeHtml(isOrder ? (job.orderCode || '') : (job.quoteCode || ''))}</div>
+              <div><strong>Data:</strong> ${escapeHtml(formatDateIT(job.date || todayISO()))}</div>
+              <div><strong>Oggetti ordinati:</strong> ${qty} pz</div>
+              ${isOrder ? `<div><strong>Stato:</strong> ${job.delivered ? 'Consegnato' : 'Da consegnare'} · ${bal <= 0.009 ? 'Pagato' : 'Da saldare'}</div>` : ''}
+            </div>
+          </div>
+
+          <div class="print-meta">
+            <div><strong>Progetto / Lavorazione:</strong> ${escapeHtml(job.jobName)}</div>
+            <div><strong>Cliente:</strong> ${escapeHtml(job.client || '—')}${cli && cli.phone ? ' · ' + escapeHtml(cli.phone) : ''}</div>
+            <div><strong>Materiale:</strong> ${escapeHtml(job.materialLabel)}</div>
+            <div><strong>Quantità ordinata:</strong> ${qty} pz</div>
+          </div>
+
+          <table class="print-table">
+            <thead>
+              <tr><th>Descrizione Materiale e Lavorazioni Eseguite</th></tr>
+            </thead>
+            <tbody>${workItems.join('')}</tbody>
+          </table>
+
+          <div class="print-totals">
+            <div class="pt-row"><span>Oggetti ordinati</span><span><strong>${qty} pz</strong></span></div>
+            <div class="pt-row"><span>Prezzo unitario (${qty} pz)</span><span><strong>${formatEuro(unitFinal)} / pz</strong></span></div>
+            <div class="pt-row pt-grand"><span>PREZZO FINALE</span><span>${formatEuro(finalTotal)}</span></div>
+            ${job.vatEnabled ? `<div class="pt-row"><span style="font-size:9.5pt;color:#555;">Comprensivo di IVA ${job.vatRate}%</span><span></span></div>` : ''}
+            ${paidAmt > 0 ? `<div class="pt-row"><span>Versato / Acconto</span><span>${formatEuro(paidAmt)}</span></div>` : ''}
+            ${isOrder && bal > 0.009 ? `<div class="pt-row"><span><strong>Residuo da saldare</strong></span><span><strong>${formatEuro(bal)}</strong></span></div>` : ''}
+          </div>
+
+          ${job.notes ? `<p style="margin-top:16px;"><strong>Note:</strong> ${escapeHtml(job.notes)}</p>` : ''}
+        </div>
+      `;
+      window.print();
+      return;
+    }
+
+    // SCHEDA INTERNA / PREVENTIVO COMPLETO: dati prodotto, prezzi acquisto, spese, totale dopo rincaro e prezzo finale
     const rows = [];
     rows.push(`
       <tr>
         <td>
           <strong>Materiale: ${escapeHtml(job.materialLabel)}</strong>
-          ${isInternal
-            ? `<br><small>Consumo: ${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²) · Acquisto ${formatEuro(job.matBuyTotal)} + rincaro ${job.markupPct}%</small>`
-            : ''}
+          <br><small>Formato lastra: ${formatNumber(job.sheetW || 90, 0)} × ${formatNumber(job.sheetH || 60, 0)} cm · Prezzo acquisto foglio: ${formatEuro(job.sheetBuyPrice || 0)}</small>
+          <br><small>Consumo: ${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²) · Acquisto utilizzato: ${formatEuro(job.matBuyTotal)} + rincaro ${job.markupPct}%</small>
         </td>
         <td class="num">${formatEuro(job.matSellTotal)}</td>
       </tr>
@@ -3459,8 +3647,8 @@
         <tr>
           <td>
             <strong>Taglio Laser CO2</strong> (${formatMinutes(job.totalCutMinutes)})
-            ${isInternal && job.cutNotes ? `<br><small>Parametri: ${escapeHtml(job.cutNotes)}</small>` : ''}
-            ${isInternal ? `<br><small>Tariffa: ${formatEuro(job.cutRate)}/min</small>` : ''}
+            ${job.cutNotes ? `<br><small>Parametri: ${escapeHtml(job.cutNotes)}</small>` : ''}
+            <br><small>Tariffa: ${formatEuro(job.cutRate)}/min</small>
           </td>
           <td class="num">${formatEuro(job.cutTotalCost)}</td>
         </tr>
@@ -3472,8 +3660,8 @@
         <tr>
           <td>
             <strong>Incisione Laser CO2</strong> (${formatMinutes(job.totalEngraveMinutes)})
-            ${isInternal && job.engraveNotes ? `<br><small>Parametri: ${escapeHtml(job.engraveNotes)}</small>` : ''}
-            ${isInternal ? `<br><small>Tariffa: ${formatEuro(job.engraveRate)}/min</small>` : ''}
+            ${job.engraveNotes ? `<br><small>Parametri: ${escapeHtml(job.engraveNotes)}</small>` : ''}
+            <br><small>Tariffa: ${formatEuro(job.engraveRate)}/min</small>
           </td>
           <td class="num">${formatEuro(job.engraveTotalCost)}</td>
         </tr>
@@ -3495,7 +3683,7 @@
           <td>
             <strong>Montaggio, finitura e accessori</strong>
             ${job.assemblyNotes ? `<br><small>${escapeHtml(job.assemblyNotes)}</small>` : ''}
-            ${isInternal ? `<br><small>Manodopera: ${formatMinutes(job.totalAssemblyMinutes)} (${formatEuro(job.assemblyLaborCost)}) + Extra: ${formatEuro(job.assemblyExtraCost)}</small>` : ''}
+            <br><small>Manodopera: ${formatMinutes(job.totalAssemblyMinutes)} (${formatEuro(job.assemblyLaborCost)}) + Extra acquistati: ${formatEuro(job.assemblyExtraCost)}</small>
           </td>
           <td class="num">${formatEuro(job.assemblyTotalCost)}</td>
         </tr>
@@ -3508,14 +3696,13 @@
         <div class="print-header">
           <div>
             <h1>${escapeHtml(shop)}</h1>
-            <div>${isInternal ? 'SCHEDA TECNICA E COSTI INTERNI' : (isOrder ? 'RIEPILOGO COMMESSA LASER CO2' : 'PREVENTIVO LAVORAZIONE LASER CO2')}</div>
+            <div>SCHEDA PREVENTIVO INTERNO — PRODOTTI, SPESE &amp; RINCARO</div>
             ${state.settings.shopDetails ? `<small>${escapeHtml(state.settings.shopDetails)}</small>` : ''}
           </div>
           <div style="text-align:right">
             <div><strong>Rif.:</strong> ${escapeHtml(isOrder ? (job.orderCode || '') : (job.quoteCode || ''))}</div>
             <div><strong>Data:</strong> ${escapeHtml(formatDateIT(job.date || todayISO()))}</div>
-            <div><strong>Quantità:</strong> ${job.qty} pz</div>
-            ${isOrder ? `<div><strong>Stato:</strong> ${job.delivered ? 'Consegnato' : 'Da consegnare'} · ${bal <= 0.009 ? 'Pagato' : 'Da saldare'}</div>` : ''}
+            <div><strong>Quantità:</strong> ${qty} pz</div>
           </div>
         </div>
 
@@ -3528,33 +3715,32 @@
 
         <table class="print-table">
           <thead>
-            <tr><th>Descrizione lavorazione</th><th class="num">Importo</th></tr>
+            <tr><th>Descrizione prodotti &amp; lavorazioni (con rincaro)</th><th class="num">Importo</th></tr>
           </thead>
           <tbody>${rows.join('')}</tbody>
         </table>
 
         <div class="print-totals">
-          <div class="pt-row"><span>Subtotale</span><span>${formatEuro(job.subtotal)}</span></div>
+          <div class="pt-row"><span>Totale Spese (costi vivi)</span><span>${formatEuro(job.rawDirectCost)}</span></div>
+          <div class="pt-row"><span>Subtotale lavorazioni</span><span>${formatEuro(job.subtotal)}</span></div>
           ${job.discountPct > 0 ? `<div class="pt-row"><span>Sconto (${job.discountPct}%)</span><span>- ${formatEuro(job.discountValue)}</span></div>` : ''}
           ${job.vatEnabled ? `<div class="pt-row"><span>IVA (${job.vatRate}%)</span><span>${formatEuro(job.vatValue)}</span></div>` : ''}
-          <div class="pt-row pt-grand"><span>TOTALE</span><span>${formatEuro(job.grandTotal)}</span></div>
-          <div class="pt-row"><span>Prezzo unitario (${job.qty} pz)</span><span><strong>${formatEuro(job.unitPrice)} / pz</strong></span></div>
-          ${paidAmt > 0 ? `<div class="pt-row"><span>Versato / Acconto</span><span>${formatEuro(paidAmt)}</span></div>` : ''}
-          ${isOrder && bal > 0.009 ? `<div class="pt-row"><span><strong>Residuo da saldare</strong></span><span><strong>${formatEuro(bal)}</strong></span></div>` : ''}
+          <div class="pt-row"><span>Totale dopo il Rincaro</span><span><strong>${formatEuro(calcTotal)}</strong></span></div>
+          <div class="pt-row pt-grand"><span>PREZZO FINALE${isCustom ? ' (MOD.)' : ''}</span><span>${formatEuro(finalTotal)}</span></div>
+          <div class="pt-row"><span>Prezzo unitario (${qty} pz)</span><span><strong>${formatEuro(unitFinal)} / pz</strong></span></div>
         </div>
 
         ${job.notes ? `<p style="margin-top:16px;"><strong>Note:</strong> ${escapeHtml(job.notes)}</p>` : ''}
 
-        ${isInternal ? `
-          <div class="print-internal-box">
-            <strong>Analisi Margine Interno (non consegnare al cliente)</strong><br>
-            Costo acquisto materiale: ${formatEuro(job.matBuyTotal)} ·
-            Costo vivo macchina CO2: ${formatEuro(job.machineRawCost)} ·
-            Accessori extra: ${formatEuro(job.assemblyExtraCost)}<br>
-            <strong>Costo vivo totale: ${formatEuro(job.rawDirectCost)}</strong> —
-            <strong>Margine lordo stimato: ${formatEuro(job.grossProfit)} (${formatNumber(job.marginPct, 1)}%)</strong>
-          </div>
-        ` : ''}
+        <div class="print-internal-box">
+          <strong>Riepilogo Spese e Margine Interno (non consegnare al cliente)</strong><br>
+          Acquisto materiale utilizzato: ${formatEuro(job.matBuyTotal)} ·
+          Costo vivo macchina CO2: ${formatEuro(job.machineRawCost)} ·
+          Accessori extra: ${formatEuro(job.assemblyExtraCost)}<br>
+          <strong>Totale spese: ${formatEuro(job.rawDirectCost)}</strong> —
+          <strong>Totale dopo rincaro: ${formatEuro(calcTotal)}</strong> —
+          <strong>Margine lordo reale: ${formatEuro(job.grossProfit)} (${formatNumber(job.marginPct, 1)}%)</strong>
+        </div>
       </div>
     `;
     window.print();
@@ -3862,7 +4048,7 @@
       'op-engrave-enabled', 'engrave-min', 'engrave-sec', 'engrave-rate', 'engrave-notes',
       'setup-cost',
       'op-assembly-enabled', 'assembly-min', 'assembly-rate', 'assembly-extra-cost', 'assembly-scope', 'assembly-notes',
-      'calc-discount', 'calc-vat-enabled', 'calc-vat-rate', 'calc-notes'
+      'calc-discount', 'calc-vat-enabled', 'calc-vat-rate', 'calc-notes', 'calc-custom-final-total'
     ];
     calcInputIds.forEach((id) => {
       const el = $(id);
@@ -3870,6 +4056,13 @@
       el.addEventListener('input', recalculate);
       el.addEventListener('change', recalculate);
     });
+
+    if ($('btn-reset-custom-total')) {
+      $('btn-reset-custom-total').addEventListener('click', () => {
+        if ($('calc-custom-final-total')) $('calc-custom-final-total').value = '';
+        recalculate();
+      });
+    }
 
     $('job-client-select').addEventListener('change', () => {
       const cli = getClientById($('job-client-select').value);

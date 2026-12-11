@@ -546,11 +546,31 @@
             <div class="summary-card">
               <div class="summary-header">
                 <div>
-                  <span class="summary-eyebrow">RIEPILOGO CALCOLO</span>
+                  <span class="summary-eyebrow">PREVENTIVO INTERNO · DATI &amp; COSTI</span>
                   <h2 id="sum-job-title">Nuova Lavorazione</h2>
                   <p class="summary-material-pill" id="sum-material-pill">Legno Pioppo 4 mm</p>
                 </div>
                 <div class="qty-pill" id="sum-qty-pill">1 pz</div>
+              </div>
+
+              <!-- Dati Prodotto & Prezzo Acquisto -->
+              <div class="product-cost-card" id="sum-product-info">
+                <div class="pcc-row">
+                  <span>Foglio / Formato</span>
+                  <strong id="sum-prod-format">90 × 60 cm</strong>
+                </div>
+                <div class="pcc-row">
+                  <span>Prezzo acquisto foglio</span>
+                  <strong id="sum-prod-buy">€ 0,00 / foglio</strong>
+                </div>
+                <div class="pcc-row">
+                  <span>Rincaro materiale</span>
+                  <strong id="sum-prod-markup">+0%</strong>
+                </div>
+                <div class="pcc-row">
+                  <span>Consumo stimato</span>
+                  <strong id="sum-prod-usage">0,00 lastre (0 cm²)</strong>
+                </div>
               </div>
 
               <div class="summary-breakdown">
@@ -607,13 +627,45 @@
                 </div>
               </div>
 
+              <!-- Confronto Totale Spese vs Totale dopo Rincaro -->
+              <div class="costs-compare-box">
+                <div class="cc-row">
+                  <div>
+                    <span class="cc-label">Totale Spese (costi vivi)</span>
+                    <small class="cc-sub" id="sum-raw-detail">Acq. mat. € 0,00 · Macchina € 0,00</small>
+                  </div>
+                  <strong id="sum-raw-cost" class="cc-expense">€ 0,00</strong>
+                </div>
+                <div class="cc-divider"></div>
+                <div class="cc-row">
+                  <div>
+                    <span class="cc-label">Totale dopo il Rincaro</span>
+                    <small class="cc-sub">Calcolato automaticamente</small>
+                  </div>
+                  <strong id="sum-calc-total" class="cc-markup">€ 0,00</strong>
+                </div>
+              </div>
+
+              <!-- Spazio dedicato per modificare il Totale da portare in Commessa -->
+              <div class="final-override-box">
+                <div class="final-override-head">
+                  <label for="calc-custom-final-total">Modifica Prezzo Finale per Commessa</label>
+                  <button type="button" id="btn-reset-custom-total" class="btn-link-reset hidden" title="Ripristina il totale calcolato">Ripristina</button>
+                </div>
+                <div class="input-suffix">
+                  <input type="number" id="calc-custom-final-total" min="0" step="0.01" placeholder="Automatico (totale con rincaro)">
+                  <span>€</span>
+                </div>
+                <small class="hint">Modifica qui il totale se vuoi concordare un prezzo diverso. In <strong>Commessa</strong> appariranno solo le voci senza prezzi e questo totale diviso i pezzi.</small>
+              </div>
+
               <div class="summary-total-box">
                 <div class="total-main">
-                  <span>TOTALE PREVENTIVO</span>
+                  <span>PREZZO FINALE COMMESSA <em id="sum-price-mode-badge" class="price-mode-badge hidden">Modificato</em></span>
                   <strong id="sum-grand-total">€ 0,00</strong>
                 </div>
                 <div class="total-unit">
-                  <span>Prezzo singolo pezzo</span>
+                  <span>Prezzo per oggetto (<span id="sum-unit-qty">1</span> pz)</span>
                   <strong id="sum-unit-price">€ 0,00 / pz</strong>
                 </div>
               </div>
@@ -634,12 +686,8 @@
               </div>
 
               <div class="margin-box">
-                <div class="margin-row">
-                  <span>Costo vivo stimato (mat. + macchina + extra)</span>
-                  <strong id="sum-raw-cost">€ 0,00</strong>
-                </div>
                 <div class="margin-row margin-profit">
-                  <span>Margine lordo stimato</span>
+                  <span>Margine lordo reale (Finale − Spese)</span>
                   <strong id="sum-profit">€ 0,00 (0%)</strong>
                 </div>
               </div>
@@ -658,10 +706,10 @@
                 </button>
                 <div class="action-row-2">
                   <button type="button" class="btn btn-secondary" id="btn-print-client">
-                    Stampa Cliente
+                    Stampa Commessa / Cliente
                   </button>
                   <button type="button" class="btn btn-secondary" id="btn-print-internal">
-                    Scheda Interna
+                    Scheda Costi Interna
                   </button>
                 </div>
                 <button type="button" class="btn btn-outline-accent btn-block" id="btn-job-to-contract">
@@ -710,8 +758,8 @@
                 <tr>
                   <th>Codice / Data</th>
                   <th>Lavorazione / Cliente</th>
-                  <th>Materiale &amp; Laser</th>
-                  <th class="text-right">Totale</th>
+                  <th>Prodotto, Acquisto &amp; Laser</th>
+                  <th class="text-right">Spese / Rincaro / Finale</th>
                   <th class="text-right">Azioni</th>
                 </tr>
               </thead>
@@ -773,9 +821,9 @@
                 <tr>
                   <th>Commessa / Data</th>
                   <th>Lavorazione / Cliente</th>
-                  <th>Materiale &amp; Scarico</th>
+                  <th>Voci Materiale &amp; Lavorazioni</th>
                   <th class="text-center">Stato</th>
-                  <th class="text-right">Totale / Residuo</th>
+                  <th class="text-right">Prezzo Finale / pz</th>
                   <th class="text-right">Azioni</th>
                 </tr>
               </thead>

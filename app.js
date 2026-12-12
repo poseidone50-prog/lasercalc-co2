@@ -11,8 +11,68 @@
     history: 'lasercalc_co2_history_v1',
     clients: 'lasercalc_co2_clients_v1',
     contracts: 'lasercalc_co2_contracts_v1',
+    recipes: 'lasercalc_co2_recipes_v1',
     settings: 'lasercalc_co2_settings_v1'
   };
+
+  const EXTRA_SHEET_PRESETS = {
+    A4: { label: 'A4 (21 × 29,7 cm)', w: 21, h: 29.7 },
+    A3: { label: 'A3 (29,7 × 42 cm)', w: 29.7, h: 42 },
+    A3P: { label: 'A3+ (33 × 48 cm)', w: 33, h: 48 },
+    custom: { label: 'Personalizzato', w: 50, h: 35 }
+  };
+
+  const DEFAULT_RECIPES = [
+    {
+      id: 'recipe-magneti-pvc',
+      name: 'Magneti (PVC Stampato A3 + Supporto Laser + Calamita)',
+      jobName: 'Magneti personalizzati',
+      pieceW: 6,
+      pieceH: 6,
+      wastePct: 15,
+      materialSource: 'stock',
+      materialId: 'mat-plex-3',
+      customMat: { name: 'Plexiglass Bianco 3 mm', width: 90, height: 60, buyPrice: 12, markupPct: 60 },
+      timeScope: 'total',
+      cutEnabled: true,
+      cutMinInput: 5,
+      cutSecInput: 0,
+      cutRate: 0.80,
+      cutNotes: 'Taglio sagoma magneti dopo applicazione PVC',
+      engraveEnabled: false,
+      engraveMinInput: 0,
+      engraveSecInput: 0,
+      engraveRate: 0.60,
+      engraveNotes: '',
+      setupCost: 3,
+      extraComponents: [
+        {
+          id: 'ec-tpl-1',
+          type: 'sheet',
+          name: 'Foglio PVC adesivo stampato',
+          sheetPreset: 'A3',
+          sheetW: 29.7,
+          sheetH: 42,
+          manualSheets: '',
+          unitBuyPrice: 2.00,
+          markupPct: 100
+        },
+        {
+          id: 'ec-tpl-2',
+          type: 'per-piece',
+          name: 'Magnete posteriore (calamita)',
+          qtyPerPiece: 1,
+          unitBuyPrice: 0.15,
+          markupPct: 100
+        }
+      ],
+      workPhases: [
+        { id: 'wp-tpl-1', name: 'Stampa fogli PVC adesivo', minutes: 8, scope: 'total', rateHour: 25 },
+        { id: 'wp-tpl-2', name: 'Incollaggio PVC su lastra prima del taglio', minutes: 10, scope: 'total', rateHour: 25 },
+        { id: 'wp-tpl-3', name: 'Applicazione magnete sul retro e controllo', minutes: 0.5, scope: 'per-piece', rateHour: 25 }
+      ]
+    }
+  ];
 
   const DEFAULT_SETTINGS = {
     shopName: 'SogniIncisi',
@@ -139,9 +199,13 @@
     history: [], // Contains both stage === 'preventivo' and stage === 'commessa'
     clients: [],
     contracts: [],
+    recipes: [],
     settings: { ...DEFAULT_SETTINGS },
 
     materialMode: 'area',
+    materialSource: 'stock', // 'stock' | 'custom'
+    extraComponents: [],
+    workPhases: [],
     timeScope: 'per-piece',
     editingJobId: null,
     quickSelectAfterAdd: false,
@@ -647,6 +711,18 @@
     } catch (_) {
       state.contracts = [];
     }
+
+    try {
+      const savedRecipes = JSON.parse(localStorage.getItem(STORAGE_KEYS.recipes));
+      if (Array.isArray(savedRecipes)) {
+        state.recipes = savedRecipes;
+      } else {
+        state.recipes = DEFAULT_RECIPES.map((r) => JSON.parse(JSON.stringify(r)));
+        localStorage.setItem(STORAGE_KEYS.recipes, JSON.stringify(state.recipes));
+      }
+    } catch (_) {
+      state.recipes = DEFAULT_RECIPES.map((r) => JSON.parse(JSON.stringify(r)));
+    }
   }
 
   let applyingRemoteSnapshot = false;
@@ -684,6 +760,11 @@
   function saveContracts() {
     localStorage.setItem(STORAGE_KEYS.contracts, JSON.stringify(state.contracts));
     updateNavCounts();
+    notifyCloudChange();
+  }
+
+  function saveRecipes() {
+    localStorage.setItem(STORAGE_KEYS.recipes, JSON.stringify(state.recipes));
     notifyCloudChange();
   }
 
@@ -760,6 +841,12 @@
   }
 
   function deductStockForOrder(job) {
+    if (job.isCustomMaterial || !job.materialId) {
+      job.stockDeducted = false;
+      job.stockDeductedSheets = 0;
+      job.stockDeductedLabel = job.isCustomMaterial ? 'Materiale occasionale (fuori magazzino)' : '';
+      return { deducted: 0, lowWarning: false, customMaterial: true };
+    }
     const mat = getMaterialById(job.materialId);
     if (!mat) {
       job.stockDeducted = true;
@@ -1116,15 +1203,524 @@
   function toggleOperationStates() {
     const cutOn = $('op-cut-enabled').checked;
     const engraveOn = $('op-engrave-enabled').checked;
-    const assemblyOn = $('op-assembly-enabled').checked;
 
     $('op-cut-body').closest('.op-card').classList.toggle('disabled', !cutOn);
     $('op-engrave-body').closest('.op-card').classList.toggle('disabled', !engraveOn);
-    $('op-assembly-body').classList.toggle('hidden', !assemblyOn);
-    $('op-assembly-placeholder').classList.toggle('hidden', assemblyOn);
+  }
 
-    const aScope = $('assembly-scope').value;
-    $('assembly-scope-hint').textContent = aScope === 'per-piece' ? 'Calcolato per singolo pezzo' : 'Calcolato sul totale lavoro';
+  // ================= Supporto Principale (Magazzino vs Occasionale), Componenti Extra, Fasi & Modelli =================
+
+  function setMaterialSource(source) {
+    state.materialSource = source === 'custom' ? 'custom' : 'stock';
+    document.querySelectorAll('#mat-source-switch .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.matSource === state.materialSource);
+    });
+    const isCustom = state.materialSource === 'custom';
+    if ($('calc-stock-mat-box')) $('calc-stock-mat-box').classList.toggle('hidden', isCustom);
+    if ($('calc-custom-mat-panel')) $('calc-custom-mat-panel').classList.toggle('hidden', !isCustom);
+    if ($('calc-whole-sheet-bar')) $('calc-whole-sheet-bar').classList.toggle('hidden', isCustom);
+    recalculate();
+  }
+
+  function calcExtraSheetFit(sheetW, sheetH, pieceW, pieceH, qty) {
+    const sW = Math.max(1, num(sheetW, 21));
+    const sH = Math.max(1, num(sheetH, 29.7));
+    const pW = Math.max(0, num(pieceW, 0));
+    const pH = Math.max(0, num(pieceH, 0));
+    const totalQty = Math.max(1, Math.round(num(qty, 1)));
+    // Margine stampa 1 cm per lato (2 cm tot) sui fogli >= 6 cm, + 2 mm spazio taglio
+    const margin = (sW > 6 && sH > 6) ? 1.0 : 0;
+    const usableW = Math.max(0.1, sW - margin * 2);
+    const usableH = Math.max(0.1, sH - margin * 2);
+    const gap = 0.2;
+
+    if (pW <= 0 || pH <= 0) {
+      return { perSheet: 0, sheetsNeeded: 1, tooBig: false };
+    }
+    const fitA = Math.floor((usableW + gap) / (pW + gap)) * Math.floor((usableH + gap) / (pH + gap));
+    const fitB = Math.floor((usableW + gap) / (pH + gap)) * Math.floor((usableH + gap) / (pW + gap));
+    const perSheet = Math.max(fitA, fitB);
+    if (perSheet <= 0) {
+      return { perSheet: 0, sheetsNeeded: totalQty, tooBig: true };
+    }
+    const sheetsNeeded = Math.max(1, Math.ceil(totalQty / perSheet));
+    return { perSheet, sheetsNeeded, tooBig: false };
+  }
+
+  function evaluateExtraComponent(comp, qty, pieceW, pieceH) {
+    const totalQty = Math.max(1, Math.round(num(qty, 1)));
+    const unitBuy = Math.max(0, num(comp.unitBuyPrice, 0));
+    const markupPct = Math.max(0, num(comp.markupPct, 0));
+    const name = String(comp.name || '').trim() || (
+      comp.type === 'sheet' ? 'Foglio / Stampa extra' : (comp.type === 'per-piece' ? 'Accessorio a pezzo' : 'Voce extra')
+    );
+
+    if (comp.type === 'sheet') {
+      const preset = EXTRA_SHEET_PRESETS[comp.sheetPreset] || EXTRA_SHEET_PRESETS.A3;
+      const sW = comp.sheetPreset === 'custom' ? Math.max(1, num(comp.sheetW, 50)) : preset.w;
+      const sH = comp.sheetPreset === 'custom' ? Math.max(1, num(comp.sheetH, 35)) : preset.h;
+      const fit = calcExtraSheetFit(sW, sH, pieceW, pieceH, totalQty);
+      const manualStr = String(comp.manualSheets ?? '').trim().replace(',', '.');
+      const manualVal = manualStr !== '' ? Number(manualStr) : NaN;
+      const isManual = manualStr !== '' && Number.isFinite(manualVal) && manualVal >= 0;
+      const units = isManual ? manualVal : fit.sheetsNeeded;
+      const buyTotal = round2(units * unitBuy);
+      const sellTotal = round2(buyTotal * (1 + markupPct / 100));
+      const fmtLabel = comp.sheetPreset === 'custom'
+        ? `${formatNumber(sW, sW % 1 === 0 ? 0 : 1)}×${formatNumber(sH, sH % 1 === 0 ? 0 : 1)} cm`
+        : comp.sheetPreset;
+      const badge = fit.tooBig && !isManual
+        ? `Pezzo più grande del foglio ${fmtLabel}!`
+        : `${fit.perSheet > 0 ? fit.perSheet + ' pz/foglio → ' : ''}${formatSheetsCount(units)} fogli ${fmtLabel}${isManual ? ' (man.)' : ''}`;
+      return {
+        ...comp,
+        name,
+        sheetW: sW,
+        sheetH: sH,
+        formatLabel: fmtLabel,
+        perSheet: fit.perSheet,
+        autoSheets: fit.sheetsNeeded,
+        units,
+        tooBig: fit.tooBig && !isManual,
+        badge,
+        buyTotal,
+        sellTotal,
+        clientLabel: `${name} (formato ${fmtLabel})`
+      };
+    }
+
+    if (comp.type === 'per-piece') {
+      const perObj = Math.max(0, num(comp.qtyPerPiece, 1));
+      const units = round2(perObj * totalQty);
+      const buyTotal = round2(units * unitBuy);
+      const sellTotal = round2(buyTotal * (1 + markupPct / 100));
+      const badge = `${formatSheetsCount(units)} pz (${formatSheetsCount(perObj)} × ${totalQty} ogg.)`;
+      return {
+        ...comp,
+        name,
+        units,
+        badge,
+        buyTotal,
+        sellTotal,
+        clientLabel: name
+      };
+    }
+
+    // fixed
+    const units = Math.max(0, num(comp.fixedQty, 1));
+    const buyTotal = round2(units * unitBuy);
+    const sellTotal = round2(buyTotal * (1 + markupPct / 100));
+    const badge = `${formatSheetsCount(units)} unità (forfait)`;
+    return {
+      ...comp,
+      name,
+      units,
+      badge,
+      buyTotal,
+      sellTotal,
+      clientLabel: name
+    };
+  }
+
+  function addExtraComponent(type = 'sheet') {
+    const id = `ec-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    if (type === 'sheet') {
+      state.extraComponents.push({
+        id,
+        type: 'sheet',
+        name: 'Foglio PVC adesivo stampato',
+        sheetPreset: 'A3',
+        sheetW: 29.7,
+        sheetH: 42,
+        manualSheets: '',
+        unitBuyPrice: 2.00,
+        markupPct: 100
+      });
+    } else if (type === 'per-piece') {
+      state.extraComponents.push({
+        id,
+        type: 'per-piece',
+        name: 'Magnete / Accessorio',
+        qtyPerPiece: 1,
+        unitBuyPrice: 0.15,
+        markupPct: 100
+      });
+    } else {
+      state.extraComponents.push({
+        id,
+        type: 'fixed',
+        name: 'Stampa / Materiale extra',
+        fixedQty: 1,
+        unitBuyPrice: 5.00,
+        markupPct: 50
+      });
+    }
+    renderExtraComponents();
+    recalculate();
+  }
+
+  function renderExtraComponents() {
+    const list = $('extra-components-list');
+    const emptyEl = $('extra-components-empty');
+    const totBar = $('extra-components-totals');
+    if (!list) return;
+
+    const qty = Math.max(1, Math.round(num($('job-qty')?.value, 1)));
+    const pieceW = Math.max(0, num($('calc-piece-w')?.value, 0));
+    const pieceH = Math.max(0, num($('calc-piece-h')?.value, 0));
+
+    list.innerHTML = '';
+    const hasItems = state.extraComponents.length > 0;
+    if (emptyEl) emptyEl.classList.toggle('hidden', hasItems);
+    if (totBar) totBar.classList.toggle('hidden', !hasItems);
+
+    state.extraComponents.forEach((comp, idx) => {
+      const ev = evaluateExtraComponent(comp, qty, pieceW, pieceH);
+      const card = document.createElement('div');
+      card.className = `extra-comp-card ec-type-${comp.type}`;
+      card.dataset.ecIdx = String(idx);
+
+      const typeBadge = comp.type === 'sheet'
+        ? '<span class="ec-type-pill pill-sheet">Foglio / Stampa</span>'
+        : (comp.type === 'per-piece'
+          ? '<span class="ec-type-pill pill-piece">A pezzo (× Q.tà)</span>'
+          : '<span class="ec-type-pill pill-fixed">Forfait / Fisso</span>');
+
+      let specificFieldsHtml = '';
+      if (comp.type === 'sheet') {
+        const isCust = comp.sheetPreset === 'custom';
+        specificFieldsHtml = `
+          <div class="field">
+            <label>Formato foglio</label>
+            <select data-ec-field="sheetPreset">
+              <option value="A4" ${comp.sheetPreset === 'A4' ? 'selected' : ''}>A4 (21 × 29,7 cm)</option>
+              <option value="A3" ${comp.sheetPreset === 'A3' ? 'selected' : ''}>A3 (29,7 × 42 cm)</option>
+              <option value="A3P" ${comp.sheetPreset === 'A3P' ? 'selected' : ''}>A3+ (33 × 48 cm)</option>
+              <option value="custom" ${isCust ? 'selected' : ''}>Personalizzato</option>
+            </select>
+          </div>
+          ${isCust ? `
+            <div class="field">
+              <label>Largh. foglio (cm)</label>
+              <input type="number" min="1" step="0.5" data-ec-field="sheetW" value="${escapeHtml(comp.sheetW ?? 50)}">
+            </div>
+            <div class="field">
+              <label>Altez. foglio (cm)</label>
+              <input type="number" min="1" step="0.5" data-ec-field="sheetH" value="${escapeHtml(comp.sheetH ?? 35)}">
+            </div>
+          ` : ''}
+          <div class="field">
+            <label>Fogli (vuoto = auto)</label>
+            <input type="number" min="0" step="0.5" data-ec-field="manualSheets" value="${escapeHtml(comp.manualSheets ?? '')}" placeholder="Auto: ${ev.autoSheets}">
+          </div>
+        `;
+      } else if (comp.type === 'per-piece') {
+        specificFieldsHtml = `
+          <div class="field">
+            <label>Unità per oggetto</label>
+            <input type="number" min="0" step="0.5" data-ec-field="qtyPerPiece" value="${escapeHtml(comp.qtyPerPiece ?? 1)}">
+          </div>
+        `;
+      } else {
+        specificFieldsHtml = `
+          <div class="field">
+            <label>Quantità</label>
+            <input type="number" min="0" step="1" data-ec-field="fixedQty" value="${escapeHtml(comp.fixedQty ?? 1)}">
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="ec-card-head">
+          <div class="ec-head-left">
+            ${typeBadge}
+            <span class="ec-fit-badge ${ev.tooBig ? 'is-warn' : ''}" data-ec-fit="${idx}">${escapeHtml(ev.badge)}</span>
+          </div>
+          <div class="ec-head-right">
+            <span class="ec-cost-summary">
+              Spesa <strong data-ec-buy="${idx}">${formatEuro(ev.buyTotal)}</strong> → Rinc. <strong class="text-accent" data-ec-sell="${idx}">${formatEuro(ev.sellTotal)}</strong>
+            </span>
+            <button type="button" class="btn-icon-del btn-icon-del-sm" data-ec-del="${idx}" title="Rimuovi componente">×</button>
+          </div>
+        </div>
+        <div class="ec-fields-grid">
+          <div class="field ec-field-name">
+            <label>Nome materiale / componente</label>
+            <input type="text" data-ec-field="name" value="${escapeHtml(comp.name || '')}" placeholder="Es. PVC adesivo stampato, Magnete Ø 20 mm...">
+          </div>
+          ${specificFieldsHtml}
+          <div class="field">
+            <label>${comp.type === 'sheet' ? 'Costo acquisto / foglio (€)' : 'Costo iniziale cad. (€)'}</label>
+            <div class="input-suffix">
+              <input type="number" min="0" step="0.01" data-ec-field="unitBuyPrice" value="${escapeHtml(comp.unitBuyPrice ?? 0)}">
+              <span>€</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Rincaro (%)</label>
+            <div class="input-suffix">
+              <input type="number" min="0" step="1" data-ec-field="markupPct" value="${escapeHtml(comp.markupPct ?? 0)}">
+              <span>%</span>
+            </div>
+          </div>
+        </div>
+      `;
+      list.appendChild(card);
+    });
+  }
+
+  function updateExtraComponentsLiveValues(evaluatedList) {
+    evaluatedList.forEach((ev, idx) => {
+      const fitEl = document.querySelector(`[data-ec-fit="${idx}"]`);
+      if (fitEl) {
+        fitEl.textContent = ev.badge;
+        fitEl.classList.toggle('is-warn', Boolean(ev.tooBig));
+      }
+      const buyEl = document.querySelector(`[data-ec-buy="${idx}"]`);
+      if (buyEl) buyEl.textContent = formatEuro(ev.buyTotal);
+      const sellEl = document.querySelector(`[data-ec-sell="${idx}"]`);
+      if (sellEl) sellEl.textContent = formatEuro(ev.sellTotal);
+      if (ev.type === 'sheet') {
+        const card = document.querySelector(`.extra-comp-card[data-ec-idx="${idx}"]`);
+        const manInput = card ? card.querySelector('input[data-ec-field="manualSheets"]') : null;
+        if (manInput) manInput.placeholder = `Auto: ${ev.autoSheets}`;
+      }
+    });
+  }
+
+  function addWorkPhase(preset = null) {
+    state.workPhases.push(preset || {
+      id: `wp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: '',
+      minutes: 10,
+      scope: 'total',
+      rateHour: state.settings.defaultAssemblyRate || 25
+    });
+    renderWorkPhases();
+    recalculate();
+  }
+
+  function evaluateWorkPhases(qty) {
+    const totalQty = Math.max(1, Math.round(num(qty, 1)));
+    return state.workPhases.map((p, idx) => {
+      const mins = Math.max(0, num(p.minutes, 0));
+      const scope = p.scope === 'per-piece' ? 'per-piece' : 'total';
+      const rateHour = Math.max(0, num(p.rateHour, state.settings.defaultAssemblyRate || 25));
+      const totalMinutes = scope === 'per-piece' ? mins * totalQty : mins;
+      const cost = round2((totalMinutes / 60) * rateHour);
+      return {
+        ...p,
+        stepNum: idx + 1,
+        name: String(p.name || '').trim() || `Fase ${idx + 1}`,
+        minutes: mins,
+        scope,
+        rateHour,
+        totalMinutes,
+        cost
+      };
+    });
+  }
+
+  function renderWorkPhases() {
+    const list = $('work-phases-list');
+    const emptyEl = $('work-phases-empty');
+    const totBar = $('work-phases-totals');
+    if (!list) return;
+
+    const qty = Math.max(1, Math.round(num($('job-qty')?.value, 1)));
+    const evaluated = evaluateWorkPhases(qty);
+
+    list.innerHTML = '';
+    const hasItems = state.workPhases.length > 0;
+    if (emptyEl) emptyEl.classList.toggle('hidden', hasItems);
+    if (totBar) totBar.classList.toggle('hidden', !hasItems);
+
+    state.workPhases.forEach((phase, idx) => {
+      const ev = evaluated[idx];
+      const row = document.createElement('div');
+      row.className = 'work-phase-row';
+      row.dataset.wpIdx = String(idx);
+      row.innerHTML = `
+        <span class="wp-step-num">${idx + 1}</span>
+        <div class="field">
+          <label>Descrizione fase operativa</label>
+          <input type="text" data-wp-field="name" value="${escapeHtml(phase.name || '')}" placeholder="Es. Stampa PVC, Incollaggio su lastra, Applicazione magnete...">
+        </div>
+        <div class="field">
+          <label>Minuti</label>
+          <input type="number" min="0" step="0.5" data-wp-field="minutes" value="${escapeHtml(phase.minutes ?? 0)}">
+        </div>
+        <div class="field">
+          <label>Ambito</label>
+          <select data-wp-field="scope">
+            <option value="total" ${phase.scope !== 'per-piece' ? 'selected' : ''}>Totale lotto</option>
+            <option value="per-piece" ${phase.scope === 'per-piece' ? 'selected' : ''}>Per singolo pezzo</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>€/ora</label>
+          <input type="number" min="0" step="1" data-wp-field="rateHour" value="${escapeHtml(phase.rateHour ?? state.settings.defaultAssemblyRate ?? 25)}">
+        </div>
+        <div class="wp-summary">
+          <strong data-wp-cost="${idx}">${formatEuro(ev.cost)}</strong>
+          <span class="row-sub" data-wp-time="${idx}">${formatMinutes(ev.totalMinutes)}</span>
+        </div>
+        <button type="button" class="btn-icon-del btn-icon-del-sm" data-wp-del="${idx}" title="Rimuovi fase">×</button>
+      `;
+      list.appendChild(row);
+    });
+  }
+
+  function updateWorkPhasesLiveValues(evaluatedPhases) {
+    evaluatedPhases.forEach((ev, idx) => {
+      const cEl = document.querySelector(`[data-wp-cost="${idx}"]`);
+      if (cEl) cEl.textContent = formatEuro(ev.cost);
+      const tEl = document.querySelector(`[data-wp-time="${idx}"]`);
+      if (tEl) tEl.textContent = formatMinutes(ev.totalMinutes);
+    });
+  }
+
+  // ================= Modelli / Ricette Prodotto =================
+
+  function populateRecipeSelect(selectedId = '') {
+    const sel = $('calc-recipe-select');
+    if (!sel) return;
+    const prev = selectedId || sel.value;
+    sel.innerHTML = '<option value="">— Seleziona un modello / ricetta —</option>';
+    state.recipes.forEach((r) => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = r.name;
+      sel.appendChild(opt);
+    });
+    if (prev && state.recipes.some((r) => r.id === prev)) {
+      sel.value = prev;
+    }
+    if ($('btn-delete-recipe')) {
+      $('btn-delete-recipe').classList.toggle('hidden', !sel.value);
+    }
+  }
+
+  function applyRecipeById(recipeId) {
+    const rec = state.recipes.find((r) => r.id === recipeId);
+    if (!rec) {
+      showToast('Seleziona un modello dalla lista');
+      return;
+    }
+
+    $('job-name').value = rec.jobName || rec.name || '';
+    $('calc-piece-w').value = rec.pieceW ?? 6;
+    $('calc-piece-h').value = rec.pieceH ?? 6;
+    $('calc-waste-pct').value = rec.wastePct ?? 15;
+
+    if (rec.materialSource === 'custom') {
+      state.materialSource = 'custom';
+      const cm = rec.customMat || {};
+      $('calc-cmat-name').value = cm.name || '';
+      $('calc-cmat-w').value = cm.width ?? 90;
+      $('calc-cmat-h').value = cm.height ?? 60;
+      $('calc-cmat-buy').value = cm.buyPrice ?? 10;
+      $('calc-cmat-markup').value = cm.markupPct ?? 60;
+    } else {
+      state.materialSource = 'stock';
+      if (rec.materialId && state.materials.some((m) => m.id === rec.materialId)) {
+        $('calc-material-select').value = rec.materialId;
+      }
+    }
+
+    $('op-cut-enabled').checked = Boolean(rec.cutEnabled);
+    $('cut-min').value = rec.cutMinInput ?? 0;
+    $('cut-sec').value = rec.cutSecInput ?? 0;
+    $('cut-rate').value = rec.cutRate ?? state.settings.defaultCutRate;
+    $('cut-notes').value = rec.cutNotes || '';
+
+    $('op-engrave-enabled').checked = Boolean(rec.engraveEnabled);
+    $('engrave-min').value = rec.engraveMinInput ?? 0;
+    $('engrave-sec').value = rec.engraveSecInput ?? 0;
+    $('engrave-rate').value = rec.engraveRate ?? state.settings.defaultEngraveRate;
+    $('engrave-notes').value = rec.engraveNotes || '';
+
+    $('setup-cost').value = rec.setupCost ?? 0;
+    if ($('calc-custom-final-total')) $('calc-custom-final-total').value = '';
+
+    state.extraComponents = (Array.isArray(rec.extraComponents) ? rec.extraComponents : []).map((c, i) => ({
+      ...JSON.parse(JSON.stringify(c)),
+      id: `ec-${Date.now()}-${i}`
+    }));
+    state.workPhases = (Array.isArray(rec.workPhases) ? rec.workPhases : []).map((p, i) => ({
+      ...JSON.parse(JSON.stringify(p)),
+      id: `wp-${Date.now()}-${i}`
+    }));
+
+    setTimeScope(rec.timeScope || 'total');
+    setMaterialSource(state.materialSource);
+    renderExtraComponents();
+    renderWorkPhases();
+    recalculate();
+    showToast(`Modello "${rec.name}" caricato! Imposta quantità e misure per ricalcolare.`);
+  }
+
+  function saveCurrentAsRecipe() {
+    const defaultName = ($('job-name').value || '').trim() || 'Nuovo Modello Lavoro';
+    const name = prompt('Nome del Modello / Ricetta da salvare (es. "Magneti PVC + Plex"):', defaultName);
+    if (!name || !name.trim()) return;
+
+    const c = state.lastCalculation || computeJob();
+    const cleanName = name.trim();
+    const existingIdx = state.recipes.findIndex((r) => r.name.toLowerCase() === cleanName.toLowerCase());
+
+    const recipeObj = {
+      id: existingIdx >= 0 ? state.recipes[existingIdx].id : `recipe-${Date.now()}`,
+      name: cleanName,
+      jobName: ($('job-name').value || '').trim() || cleanName,
+      pieceW: c.pieceW,
+      pieceH: c.pieceH,
+      wastePct: c.wastePct,
+      materialSource: state.materialSource,
+      materialId: state.materialSource === 'stock' ? ($('calc-material-select').value || null) : null,
+      customMat: {
+        name: ($('calc-cmat-name')?.value || '').trim(),
+        width: num($('calc-cmat-w')?.value, 90),
+        height: num($('calc-cmat-h')?.value, 60),
+        buyPrice: num($('calc-cmat-buy')?.value, 0),
+        markupPct: num($('calc-cmat-markup')?.value, 60)
+      },
+      timeScope: state.timeScope,
+      cutEnabled: c.cutEnabled,
+      cutMinInput: c.cutMinInput,
+      cutSecInput: c.cutSecInput,
+      cutRate: c.cutRate,
+      cutNotes: c.cutNotes,
+      engraveEnabled: c.engraveEnabled,
+      engraveMinInput: c.engraveMinInput,
+      engraveSecInput: c.engraveSecInput,
+      engraveRate: c.engraveRate,
+      engraveNotes: c.engraveNotes,
+      setupCost: c.setupCost,
+      extraComponents: state.extraComponents.map((ec) => ({ ...ec })),
+      workPhases: state.workPhases.map((wp) => ({ ...wp }))
+    };
+
+    if (existingIdx >= 0) {
+      state.recipes[existingIdx] = recipeObj;
+    } else {
+      state.recipes.unshift(recipeObj);
+    }
+    saveRecipes();
+    populateRecipeSelect(recipeObj.id);
+    showToast(`Modello "${cleanName}" salvato! Potrai ricaricarlo in 1 clic.`);
+  }
+
+  function deleteSelectedRecipe() {
+    const sel = $('calc-recipe-select');
+    if (!sel || !sel.value) return;
+    const rec = state.recipes.find((r) => r.id === sel.value);
+    if (!rec) return;
+    if (!confirm(`Eliminare il modello "${rec.name}"?`)) return;
+    state.recipes = state.recipes.filter((r) => r.id !== rec.id);
+    saveRecipes();
+    populateRecipeSelect('');
+    showToast(`Modello "${rec.name}" eliminato`);
   }
 
   function getColorSwatchHex(colorName) {
@@ -1420,22 +2016,48 @@
   }
 
   function computeJob() {
-    const mat = getSelectedMaterial();
+    const isCustomMaterial = state.materialSource === 'custom';
+    const mat = isCustomMaterial ? null : getSelectedMaterial();
     const qty = Math.max(1, Math.round(num($('job-qty').value, 1)));
-    // Parametri caricati automaticamente dal catalogo del materiale selezionato
-    const sheetBuyPrice = mat ? Math.max(0, num(mat.buyPrice, 0)) : 0;
-    const markupPct = mat ? Math.max(0, num(mat.markupPct, 0)) : 0;
-    const sheetW = mat ? Math.max(0.1, num(mat.width, 90)) : 90;
-    const sheetH = mat ? Math.max(0.1, num(mat.height, 60)) : 60;
-    const sheetAreaCm2 = sheetW * sheetH;
 
+    let sheetBuyPrice = 0;
+    let markupPct = 0;
+    let sheetW = 90;
+    let sheetH = 60;
+    let materialLabel = '';
+    let materialCategory = '';
+    let materialColor = '';
+
+    if (isCustomMaterial) {
+      materialLabel = ($('calc-cmat-name')?.value || '').trim() || 'Materiale occasionale';
+      sheetW = Math.max(1, num($('calc-cmat-w')?.value, 90));
+      sheetH = Math.max(1, num($('calc-cmat-h')?.value, 60));
+      sheetBuyPrice = Math.max(0, num($('calc-cmat-buy')?.value, 0));
+      markupPct = Math.max(0, num($('calc-cmat-markup')?.value, 0));
+      materialCategory = 'Occasionale';
+    } else {
+      sheetBuyPrice = mat ? Math.max(0, num(mat.buyPrice, 0)) : 0;
+      markupPct = mat ? Math.max(0, num(mat.markupPct, 0)) : 0;
+      sheetW = mat ? Math.max(0.1, num(mat.width, 90)) : 90;
+      sheetH = mat ? Math.max(0.1, num(mat.height, 60)) : 60;
+      materialLabel = materialDisplayName(mat);
+      materialCategory = mat ? mat.category : '';
+      materialColor = mat ? (mat.color || '') : '';
+    }
+
+    const sheetAreaCm2 = sheetW * sheetH;
     const pieceW = Math.max(0, num($('calc-piece-w').value, 0));
     const pieceH = Math.max(0, num($('calc-piece-h').value, 0));
     const wastePct = Math.max(0, num($('calc-waste-pct').value, 0));
     const totalAreaCm2 = pieceW * pieceH * qty * (1 + wastePct / 100);
     const sheetsEquivalent = sheetAreaCm2 > 0 ? totalAreaCm2 / sheetAreaCm2 : 0;
-    const matBuyTotal = sheetsEquivalent * sheetBuyPrice;
-    const matSellTotal = matBuyTotal * (1 + markupPct / 100);
+    const matBuyTotal = round2(sheetsEquivalent * sheetBuyPrice);
+    const matSellTotal = round2(matBuyTotal * (1 + markupPct / 100));
+
+    // Componenti Extra (PVC A4/A3/Custom, Magneti a pezzo, Forfait)
+    const extraComponentsEval = state.extraComponents.map((ec) => evaluateExtraComponent(ec, qty, pieceW, pieceH));
+    const extrasBuyTotal = round2(extraComponentsEval.reduce((s, e) => s + e.buyTotal, 0));
+    const extrasSellTotal = round2(extraComponentsEval.reduce((s, e) => s + e.sellTotal, 0));
 
     const cutEnabled = $('op-cut-enabled').checked;
     const cutMinInput = Math.max(0, num($('cut-min').value, 0));
@@ -1445,7 +2067,7 @@
     const totalCutMinutes = cutEnabled
       ? (state.timeScope === 'per-piece' ? cutMinutesBase * qty : cutMinutesBase)
       : 0;
-    const cutTotalCost = totalCutMinutes * cutRate;
+    const cutTotalCost = round2(totalCutMinutes * cutRate);
 
     const engraveEnabled = $('op-engrave-enabled').checked;
     const engraveMinInput = Math.max(0, num($('engrave-min').value, 0));
@@ -1455,32 +2077,30 @@
     const totalEngraveMinutes = engraveEnabled
       ? (state.timeScope === 'per-piece' ? engraveMinutesBase * qty : engraveMinutesBase)
       : 0;
-    const engraveTotalCost = totalEngraveMinutes * engraveRate;
+    const engraveTotalCost = round2(totalEngraveMinutes * engraveRate);
 
     const totalLaserMinutes = totalCutMinutes + totalEngraveMinutes;
-    const machineRawCost = (totalLaserMinutes / 60) * getMachineCostPerHour();
+    const machineRawCost = round2((totalLaserMinutes / 60) * getMachineCostPerHour());
 
-    const setupCost = Math.max(0, num($('setup-cost').value, 0));
+    const setupCost = round2(Math.max(0, num($('setup-cost').value, 0)));
 
-    const assemblyEnabled = $('op-assembly-enabled').checked;
-    const assemblyMinInput = Math.max(0, num($('assembly-min').value, 0));
-    const assemblyRateHour = Math.max(0, num($('assembly-rate').value, 0));
-    const assemblyExtraCost = assemblyEnabled ? Math.max(0, num($('assembly-extra-cost').value, 0)) : 0;
-    const assemblyScope = $('assembly-scope').value;
-    const totalAssemblyMinutes = assemblyEnabled
-      ? (assemblyScope === 'per-piece' ? assemblyMinInput * qty : assemblyMinInput)
-      : 0;
-    const assemblyLaborCost = (totalAssemblyMinutes / 60) * assemblyRateHour;
-    const assemblyTotalCost = assemblyLaborCost + assemblyExtraCost;
+    // Pianificazione Fasi di Lavoro & Montaggio
+    const workPhasesEval = evaluateWorkPhases(qty);
+    const totalAssemblyMinutes = workPhasesEval.reduce((s, p) => s + p.totalMinutes, 0);
+    const assemblyLaborCost = round2(workPhasesEval.reduce((s, p) => s + p.cost, 0));
+    const assemblyExtraCost = 0;
+    const assemblyTotalCost = assemblyLaborCost;
+    const assemblyEnabled = workPhasesEval.length > 0;
+    const assemblyNotes = workPhasesEval.map((p) => p.name).filter(Boolean).join(' · ');
 
-    const subtotal = matSellTotal + cutTotalCost + engraveTotalCost + setupCost + assemblyTotalCost;
+    const subtotal = round2(matSellTotal + extrasSellTotal + cutTotalCost + engraveTotalCost + setupCost + assemblyTotalCost);
     const discountPct = Math.max(0, Math.min(100, num($('calc-discount').value, 0)));
-    const discountValue = subtotal * (discountPct / 100);
-    const netTotal = subtotal - discountValue;
+    const discountValue = round2(subtotal * (discountPct / 100));
+    const netTotal = round2(subtotal - discountValue);
 
     const vatEnabled = $('calc-vat-enabled').checked;
     const vatRate = Math.max(0, num($('calc-vat-rate').value, 22));
-    const vatValue = vatEnabled ? netTotal * (vatRate / 100) : 0;
+    const vatValue = vatEnabled ? round2(netTotal * (vatRate / 100)) : 0;
     const calculatedTotal = round2(netTotal + vatValue);
 
     const customInputEl = $('calc-custom-final-total');
@@ -1495,8 +2115,8 @@
       ? (vatEnabled && vatRate > 0 ? round2(grandTotal / (1 + vatRate / 100)) : grandTotal)
       : netTotal;
 
-    const rawDirectCost = matBuyTotal + machineRawCost + assemblyExtraCost;
-    const grossProfit = effectiveNetTotal - rawDirectCost;
+    const rawDirectCost = round2(matBuyTotal + extrasBuyTotal + machineRawCost);
+    const grossProfit = round2(effectiveNetTotal - rawDirectCost);
     const marginPct = effectiveNetTotal > 0 ? (grossProfit / effectiveNetTotal) * 100 : 0;
 
     const clientId = $('job-client-select').value || '';
@@ -1522,11 +2142,12 @@
       paidAmount: round2(paidAmount),
       balanceDue,
       payments,
-      materialId: mat ? mat.id : null,
-      materialLabel: materialDisplayName(mat),
-      materialCategory: mat ? mat.category : '',
-      materialColor: mat ? (mat.color || '') : '',
-      deductWholeSheet: Boolean($('calc-deduct-whole-sheet') && $('calc-deduct-whole-sheet').checked),
+      isCustomMaterial,
+      materialId: isCustomMaterial ? null : (mat ? mat.id : null),
+      materialLabel,
+      materialCategory,
+      materialColor,
+      deductWholeSheet: isCustomMaterial ? false : Boolean($('calc-deduct-whole-sheet') && $('calc-deduct-whole-sheet').checked),
       sheetW,
       sheetH,
       sheetBuyPrice,
@@ -1539,6 +2160,9 @@
       sheetsEquivalent: round3(sheetsEquivalent),
       matBuyTotal,
       matSellTotal,
+      extraComponents: extraComponentsEval,
+      extrasBuyTotal,
+      extrasSellTotal,
       timeScope: state.timeScope,
       cutEnabled,
       cutMinInput,
@@ -1557,12 +2181,13 @@
       totalLaserMinutes,
       machineRawCost,
       setupCost,
+      workPhases: workPhasesEval,
       assemblyEnabled,
-      assemblyMinInput,
-      assemblyRateHour,
+      assemblyMinInput: totalAssemblyMinutes,
+      assemblyRateHour: state.settings.defaultAssemblyRate || 25,
       assemblyExtraCost,
-      assemblyScope,
-      assemblyNotes: $('assembly-notes').value.trim(),
+      assemblyScope: 'total',
+      assemblyNotes,
       totalAssemblyMinutes,
       assemblyLaborCost,
       assemblyTotalCost,
@@ -1591,30 +2216,41 @@
     const c = computeJob();
     state.lastCalculation = c;
 
-    const mat = getSelectedMaterial();
+    // Aggiorna in-place i badge/totali di Componenti Extra e Fasi di Lavoro senza perdere il focus degli input
+    updateExtraComponentsLiveValues(c.extraComponents);
+    if ($('extra-buy-subtotal')) $('extra-buy-subtotal').textContent = formatEuro(c.extrasBuyTotal);
+    if ($('extra-sell-subtotal')) $('extra-sell-subtotal').textContent = formatEuro(c.extrasSellTotal);
+
+    updateWorkPhasesLiveValues(c.workPhases);
+    if ($('phases-time-subtotal')) $('phases-time-subtotal').textContent = formatMinutes(c.totalAssemblyMinutes);
+    if ($('phases-cost-subtotal')) $('phases-cost-subtotal').textContent = formatEuro(c.assemblyTotalCost);
+
+    const mat = c.isCustomMaterial ? null : getSelectedMaterial();
     const sheetM2 = (c.sheetW * c.sheetH) / 10000;
 
     // Aggiorna visualizzatore ingombro 90x60 cm ad ogni modifica
     renderNesting90x60(c, mat);
 
-    const wholeCount = Math.max(1, Math.ceil(Math.max(0.001, c.sheetsEquivalent)));
-    const wholeHint = $('calc-whole-sheet-hint');
-    if (wholeHint) {
-      wholeHint.textContent = `(${wholeCount} fogli${wholeCount === 1 ? 'o intero' : ' interi'})`;
+    if (!c.isCustomMaterial) {
+      const wholeCount = Math.max(1, Math.ceil(Math.max(0.001, c.sheetsEquivalent)));
+      const wholeHint = $('calc-whole-sheet-hint');
+      if (wholeHint) {
+        wholeHint.textContent = `(${wholeCount} fogli${wholeCount === 1 ? 'o intero' : ' interi'})`;
+      }
+
+      const sheetsToDeduct = c.deductWholeSheet ? wholeCount : c.sheetsEquivalent;
+      const stockBar = $('calc-stock-status');
+      const curStock = mat ? round3(num(mat.stockSheets, 0)) : 0;
+      const remaining = round3(curStock - sheetsToDeduct);
+
+      $('calc-mat-stock-val').textContent = `${formatSheetsCount(curStock)} fogli (${formatNumber(curStock * sheetM2, 2)} m²)`;
+      $('calc-mat-stock-after').innerHTML = remaining < 0
+        ? `Attenzione: mancano <strong>${formatNumber(Math.abs(remaining), 2)} fogli</strong>`
+        : `Dopo scarico${c.deductWholeSheet ? ' (intero)' : ''}: <strong>${formatSheetsCount(remaining)} fogli</strong>`;
+      stockBar.classList.remove('stock-warn', 'stock-danger');
+      if (remaining < 0) stockBar.classList.add('stock-danger');
+      else if (mat && remaining <= num(mat.minStock, 0)) stockBar.classList.add('stock-warn');
     }
-
-    const sheetsToDeduct = c.deductWholeSheet ? wholeCount : c.sheetsEquivalent;
-    const stockBar = $('calc-stock-status');
-    const curStock = mat ? round3(num(mat.stockSheets, 0)) : 0;
-    const remaining = round3(curStock - sheetsToDeduct);
-
-    $('calc-mat-stock-val').textContent = `${formatSheetsCount(curStock)} fogli (${formatNumber(curStock * sheetM2, 2)} m²)`;
-    $('calc-mat-stock-after').innerHTML = remaining < 0
-      ? `Attenzione: mancano <strong>${formatNumber(Math.abs(remaining), 2)} fogli</strong>`
-      : `Dopo scarico${c.deductWholeSheet ? ' (intero)' : ''}: <strong>${formatSheetsCount(remaining)} fogli</strong>`;
-    stockBar.classList.remove('stock-warn', 'stock-danger');
-    if (remaining < 0) stockBar.classList.add('stock-danger');
-    else if (mat && remaining <= num(mat.minStock, 0)) stockBar.classList.add('stock-warn');
 
     $('cut-cost-preview').textContent = formatEuro(c.cutTotalCost);
     $('engrave-cost-preview').textContent = formatEuro(c.engraveTotalCost);
@@ -1625,6 +2261,9 @@
     $('sum-material-pill').textContent = `${c.materialLabel}${c.client ? ' · ' + c.client : ''}`;
     $('sum-qty-pill').textContent = `${c.qty} pz`;
 
+    if ($('sum-prod-source')) {
+      $('sum-prod-source').textContent = c.isCustomMaterial ? 'Occasionale (fuori magazzino)' : 'Magazzino';
+    }
     if ($('sum-prod-format')) {
       $('sum-prod-format').textContent = `${formatNumber(c.sheetW, 0)} × ${formatNumber(c.sheetH, 0)} cm (${formatNumber(sheetM2, 2)} m²)`;
     }
@@ -1641,6 +2280,23 @@
     $('sum-mat-detail').textContent = `(Acq. ${formatEuro(c.matBuyTotal)} + ${c.markupPct}%)`;
     $('sum-mat-price').textContent = formatEuro(c.matSellTotal);
 
+    const hasExtras = c.extraComponents.length > 0;
+    if ($('sum-row-extras')) {
+      $('sum-row-extras').classList.toggle('hidden', !hasExtras);
+      $('sum-extras-detail').textContent = `(Acq. ${formatEuro(c.extrasBuyTotal)} · ${c.extraComponents.length} ${c.extraComponents.length === 1 ? 'voce' : 'voci'})`;
+      $('sum-extras-price').textContent = formatEuro(c.extrasSellTotal);
+    }
+    const miniExtras = $('sum-extras-mini-list');
+    if (miniExtras) {
+      miniExtras.classList.toggle('hidden', !hasExtras);
+      miniExtras.innerHTML = hasExtras ? c.extraComponents.map((ec) => `
+        <div class="sum-mini-item">
+          <span>• ${escapeHtml(ec.name)} <small>(${escapeHtml(ec.badge)} · Acq. ${formatEuro(ec.buyTotal)} +${ec.markupPct}%)</small></span>
+          <strong>${formatEuro(ec.sellTotal)}</strong>
+        </div>
+      `).join('') : '';
+    }
+
     $('sum-cut-time').textContent = c.cutEnabled ? formatMinutes(c.totalCutMinutes) : 'disattivo';
     $('sum-cut-price').textContent = formatEuro(c.cutTotalCost);
 
@@ -1650,8 +2306,10 @@
     $('sum-row-setup').classList.toggle('hidden', c.setupCost <= 0);
     $('sum-setup-price').textContent = formatEuro(c.setupCost);
 
-    $('sum-row-assembly').classList.toggle('hidden', !c.assemblyEnabled);
-    $('sum-assembly-time').textContent = c.assemblyEnabled ? formatMinutes(c.totalAssemblyMinutes) : '';
+    $('sum-row-assembly').classList.toggle('hidden', c.workPhases.length === 0);
+    $('sum-assembly-time').textContent = c.workPhases.length > 0
+      ? `(${c.workPhases.length} ${c.workPhases.length === 1 ? 'fase' : 'fasi'} · ${formatMinutes(c.totalAssemblyMinutes)})`
+      : '';
     $('sum-assembly-price').textContent = formatEuro(c.assemblyTotalCost);
 
     $('sum-subtotal').textContent = formatEuro(c.subtotal);
@@ -1666,11 +2324,9 @@
 
     $('sum-raw-cost').textContent = formatEuro(c.rawDirectCost);
     if ($('sum-raw-detail')) {
-      const parts = [
-        `Acq. mat. ${formatEuro(c.matBuyTotal)}`,
-        `Macchina ${formatEuro(c.machineRawCost)}`
-      ];
-      if (c.assemblyExtraCost > 0) parts.push(`Extra ${formatEuro(c.assemblyExtraCost)}`);
+      const parts = [`Supporto ${formatEuro(c.matBuyTotal)}`];
+      if (c.extrasBuyTotal > 0) parts.push(`Extra ${formatEuro(c.extrasBuyTotal)}`);
+      parts.push(`Macchina ${formatEuro(c.machineRawCost)}`);
       $('sum-raw-detail').textContent = parts.join(' · ');
     }
     if ($('sum-calc-total')) {
@@ -1695,7 +2351,7 @@
     $('sum-unit-price').textContent = `${formatEuro(c.unitPrice)} / pz`;
 
     const denom = c.subtotal > 0 ? c.subtotal : 1;
-    const pMat = (c.matSellTotal / denom) * 100;
+    const pMat = ((c.matSellTotal + c.extrasSellTotal) / denom) * 100;
     const pCut = (c.cutTotalCost / denom) * 100;
     const pEng = (c.engraveTotalCost / denom) * 100;
     const pAss = ((c.assemblyTotalCost + c.setupCost) / denom) * 100;
@@ -1724,6 +2380,11 @@
     $('job-qty').value = 1;
     $('job-date').value = todayISO();
     if ($('calc-deduct-whole-sheet')) $('calc-deduct-whole-sheet').checked = false;
+    if ($('calc-cmat-name')) $('calc-cmat-name').value = '';
+    if ($('calc-cmat-w')) $('calc-cmat-w').value = 90;
+    if ($('calc-cmat-h')) $('calc-cmat-h').value = 60;
+    if ($('calc-cmat-buy')) $('calc-cmat-buy').value = 10;
+    if ($('calc-cmat-markup')) $('calc-cmat-markup').value = 60;
 
     $('calc-piece-w').value = 20;
     $('calc-piece-h').value = 15;
@@ -1737,18 +2398,18 @@
     $('engrave-sec').value = 0;
     $('engrave-notes').value = '';
     $('setup-cost').value = 0;
-    $('op-assembly-enabled').checked = false;
-    $('assembly-min').value = 15;
-    $('assembly-rate').value = state.settings.defaultAssemblyRate;
-    $('assembly-extra-cost').value = 0;
-    $('assembly-scope').value = 'per-piece';
-    $('assembly-notes').value = '';
     $('calc-discount').value = 0;
     $('calc-vat-enabled').checked = false;
     $('calc-vat-rate').value = state.settings.defaultVatRate;
     $('calc-notes').value = '';
     if ($('calc-custom-final-total')) $('calc-custom-final-total').value = '';
+
+    state.extraComponents = [];
+    state.workPhases = [];
+    renderExtraComponents();
+    renderWorkPhases();
     setTimeScope('per-piece');
+    setMaterialSource('stock');
     applySelectedMaterialDefaults();
     if (!silent) showToast('Calcolatore pronto per un nuovo calcolo');
   }
@@ -1851,8 +2512,18 @@
     state.editingJobId = job.id;
     updateEditingBannerUI();
 
-    if (job.materialId && state.materials.some((m) => m.id === job.materialId)) {
-      $('calc-material-select').value = job.materialId;
+    if (job.isCustomMaterial) {
+      state.materialSource = 'custom';
+      if ($('calc-cmat-name')) $('calc-cmat-name').value = job.materialLabel || '';
+      if ($('calc-cmat-w')) $('calc-cmat-w').value = job.sheetW ?? 90;
+      if ($('calc-cmat-h')) $('calc-cmat-h').value = job.sheetH ?? 60;
+      if ($('calc-cmat-buy')) $('calc-cmat-buy').value = job.sheetBuyPrice ?? 0;
+      if ($('calc-cmat-markup')) $('calc-cmat-markup').value = job.markupPct ?? 60;
+    } else {
+      state.materialSource = 'stock';
+      if (job.materialId && state.materials.some((m) => m.id === job.materialId)) {
+        $('calc-material-select').value = job.materialId;
+      }
     }
     if ($('calc-deduct-whole-sheet')) $('calc-deduct-whole-sheet').checked = Boolean(job.deductWholeSheet);
     $('job-name').value = job.jobName || '';
@@ -1879,12 +2550,42 @@
 
     $('setup-cost').value = job.setupCost ?? 0;
 
-    $('op-assembly-enabled').checked = Boolean(job.assemblyEnabled);
-    $('assembly-min').value = job.assemblyMinInput ?? 0;
-    $('assembly-rate').value = job.assemblyRateHour ?? state.settings.defaultAssemblyRate;
-    $('assembly-extra-cost').value = job.assemblyExtraCost ?? 0;
-    $('assembly-scope').value = job.assemblyScope || 'per-piece';
-    $('assembly-notes').value = job.assemblyNotes || '';
+    // Ripristina Componenti Extra (con retrocompatibilità per vecchi assemblyExtraCost)
+    if (Array.isArray(job.extraComponents)) {
+      state.extraComponents = job.extraComponents.map((ec, i) => ({
+        ...JSON.parse(JSON.stringify(ec)),
+        id: ec.id || `ec-${Date.now()}-${i}`
+      }));
+    } else if (num(job.assemblyExtraCost) > 0) {
+      state.extraComponents = [{
+        id: `ec-legacy-${Date.now()}`,
+        type: 'fixed',
+        name: 'Accessori / Extra',
+        fixedQty: 1,
+        unitBuyPrice: round2(num(job.assemblyExtraCost)),
+        markupPct: 0
+      }];
+    } else {
+      state.extraComponents = [];
+    }
+
+    // Ripristina Fasi di Lavoro (con retrocompatibilità per vecchio blocco Montaggio)
+    if (Array.isArray(job.workPhases)) {
+      state.workPhases = job.workPhases.map((wp, i) => ({
+        ...JSON.parse(JSON.stringify(wp)),
+        id: wp.id || `wp-${Date.now()}-${i}`
+      }));
+    } else if (job.assemblyEnabled && num(job.totalAssemblyMinutes) > 0) {
+      state.workPhases = [{
+        id: `wp-legacy-${Date.now()}`,
+        name: job.assemblyNotes || 'Montaggio e finitura',
+        minutes: job.assemblyMinInput ?? job.totalAssemblyMinutes ?? 0,
+        scope: job.assemblyScope || 'total',
+        rateHour: job.assemblyRateHour ?? state.settings.defaultAssemblyRate ?? 25
+      }];
+    } else {
+      state.workPhases = [];
+    }
 
     $('calc-discount').value = job.discountPct ?? 0;
     $('calc-vat-enabled').checked = Boolean(job.vatEnabled);
@@ -1897,6 +2598,9 @@
     }
 
     setTimeScope(job.timeScope || 'per-piece');
+    setMaterialSource(state.materialSource);
+    renderExtraComponents();
+    renderWorkPhases();
     recalculate();
     switchTab('calculator');
     showToast(`In modifica: ${job.jobName}`);
@@ -1944,16 +2648,23 @@
     $('quotes-empty').classList.toggle('hidden', filtered.length > 0);
 
     filtered.forEach((job) => {
+      const extrasList = Array.isArray(job.extraComponents) ? job.extraComponents : [];
+      const phasesList = Array.isArray(job.workPhases) ? job.workPhases : [];
       const opsHtml = [
+        job.isCustomMaterial ? `<span class="op-pill" style="background:#fef3c7;color:#92400e">Mat. occasionale</span>` : '',
+        extrasList.length > 0 ? `<span class="op-pill pill-extra">+${extrasList.length} comp. extra</span>` : '',
         job.cutEnabled ? `<span class="op-pill pill-cut">T ${formatMinutes(job.totalCutMinutes)}</span>` : '',
         job.engraveEnabled ? `<span class="op-pill pill-engrave">I ${formatMinutes(job.totalEngraveMinutes)}</span>` : '',
-        job.assemblyEnabled ? `<span class="op-pill pill-assembly">M ${formatMinutes(job.totalAssemblyMinutes)}</span>` : ''
+        (phasesList.length > 0 || job.assemblyEnabled) ? `<span class="op-pill pill-assembly">${phasesList.length > 0 ? phasesList.length + ' fasi · ' : 'M '}${formatMinutes(job.totalAssemblyMinutes)}</span>` : ''
       ].filter(Boolean).join('');
 
       const calcTotal = job.calculatedTotal != null ? job.calculatedTotal : job.grandTotal;
       const isCustom = Boolean(job.hasCustomFinalTotal && job.customFinalTotal != null);
       const buySheetInfo = job.sheetBuyPrice != null
         ? `Acq. foglio ${formatEuro(job.sheetBuyPrice)} · Rincaro +${formatNumber(job.markupPct || 0, 0)}%`
+        : '';
+      const extrasNames = extrasList.length > 0
+        ? `<br><span class="row-sub">Extra: ${escapeHtml(extrasList.map((e) => e.name).join(' · '))}</span>`
         : '';
 
       const tr = document.createElement('tr');
@@ -1969,6 +2680,7 @@
         <td>
           <strong>${escapeHtml(job.materialLabel)}</strong><br>
           <span class="row-sub">${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²)${buySheetInfo ? ' · ' + buySheetInfo : ''}</span>
+          ${extrasNames}
           ${opsHtml ? `<div class="ops-inline">${opsHtml}</div>` : ''}
         </td>
         <td class="text-right nowrap">
@@ -2062,11 +2774,16 @@
         ? state.contracts.find((c) => c.id === job.linkedContractId)
         : null;
 
+      const extrasList = Array.isArray(job.extraComponents) ? job.extraComponents : [];
+      const phasesList = Array.isArray(job.workPhases) ? job.workPhases : [];
       const workTags = [
+        ...extrasList.map((e) => `<span class="op-pill pill-extra">${escapeHtml(e.clientLabel || e.name)}</span>`),
         job.cutEnabled ? '<span class="op-pill pill-cut">Taglio Laser</span>' : '',
         job.engraveEnabled ? '<span class="op-pill pill-engrave">Incisione Laser</span>' : '',
         num(job.setupCost) > 0 ? '<span class="op-pill" style="background:#f1f5f9;color:#334155">Preparazione file</span>' : '',
-        job.assemblyEnabled ? '<span class="op-pill pill-assembly">Montaggio / Finitura</span>' : ''
+        phasesList.length > 0
+          ? phasesList.map((p) => `<span class="op-pill pill-assembly">${escapeHtml(p.name)}</span>`).join('')
+          : (job.assemblyEnabled ? '<span class="op-pill pill-assembly">Montaggio / Finitura</span>' : '')
       ].filter(Boolean).join('');
       const unitFinal = job.qty > 0 ? (num(job.grandTotal) / job.qty) : num(job.grandTotal);
 
@@ -2691,12 +3408,19 @@
       fillContractCustomerFields({ name: job.client || '' });
     }
 
+    const extrasDesc = Array.isArray(job.extraComponents)
+      ? job.extraComponents.map((e) => e.clientLabel || e.name).filter(Boolean)
+      : [];
+    const phasesDesc = Array.isArray(job.workPhases) && job.workPhases.length > 0
+      ? job.workPhases.map((p) => p.name).filter(Boolean)
+      : (job.assemblyEnabled ? ['Montaggio/Finitura'] : []);
     const details = [
       job.materialLabel,
+      ...extrasDesc,
       job.cutEnabled ? 'Taglio Laser CO2' : '',
       job.engraveEnabled ? 'Incisione Laser CO2' : '',
       num(job.setupCost) > 0 ? 'Preparazione file' : '',
-      job.assemblyEnabled ? 'Montaggio/Finitura' : ''
+      ...phasesDesc
     ].filter(Boolean).join(' · ');
 
     const baseNet = job.effectiveNetTotal != null
@@ -4168,18 +4892,29 @@
     const finalTotal = num(job.grandTotal);
     const unitFinal = finalTotal / qty;
 
+    const extrasList = Array.isArray(job.extraComponents) ? job.extraComponents : [];
+    const phasesList = Array.isArray(job.workPhases) ? job.workPhases : [];
+
     if (!isInternal) {
-      // STAMPA COMMESSA / CLIENTE: solo descrizione voci (materiale, laser, montaggio, ecc.) SENZA prezzi singoli;
+      // STAMPA COMMESSA / CLIENTE: solo descrizione voci (materiale, componenti extra, laser, fasi di lavoro) SENZA prezzi singoli;
       // solo prezzo finale del lavoro diviso per gli oggetti ordinati.
       const workItems = [];
       workItems.push(`
         <tr>
           <td>
-            <strong>Materiale:</strong> ${escapeHtml(job.materialLabel)}
+            <strong>Supporto Materiale:</strong> ${escapeHtml(job.materialLabel)}
             ${job.pieceW && job.pieceH ? `<br><small>Dimensione singolo oggetto: ${formatNumber(job.pieceW, 1)} × ${formatNumber(job.pieceH, 1)} cm</small>` : ''}
           </td>
         </tr>
       `);
+
+      extrasList.forEach((ec) => {
+        workItems.push(`
+          <tr>
+            <td><strong>Componente / Materiale:</strong> ${escapeHtml(ec.clientLabel || ec.name)}</td>
+          </tr>
+        `);
+      });
 
       if (job.cutEnabled) {
         workItems.push(`
@@ -4211,7 +4946,15 @@
         `);
       }
 
-      if (job.assemblyEnabled) {
+      if (phasesList.length > 0) {
+        phasesList.forEach((p, i) => {
+          workItems.push(`
+            <tr>
+              <td><strong>Lavorazione / Fase ${i + 1}:</strong> ${escapeHtml(p.name)}</td>
+            </tr>
+          `);
+        });
+      } else if (job.assemblyEnabled) {
         workItems.push(`
           <tr>
             <td>
@@ -4269,18 +5012,30 @@
       return;
     }
 
-    // SCHEDA INTERNA / PREVENTIVO COMPLETO: dati prodotto, prezzi acquisto, spese, totale dopo rincaro e prezzo finale
+    // SCHEDA INTERNA / PREVENTIVO COMPLETO: dati prodotto, prezzi acquisto, componenti extra, fasi pianificate, spese, totale dopo rincaro e prezzo finale
     const rows = [];
     rows.push(`
       <tr>
         <td>
-          <strong>Materiale: ${escapeHtml(job.materialLabel)}</strong>
+          <strong>Supporto: ${escapeHtml(job.materialLabel)}</strong>${job.isCustomMaterial ? ' <small>(Occasionale / fuori magazzino)</small>' : ''}
           <br><small>Formato lastra: ${formatNumber(job.sheetW || 90, 0)} × ${formatNumber(job.sheetH || 60, 0)} cm · Prezzo acquisto foglio: ${formatEuro(job.sheetBuyPrice || 0)}</small>
           <br><small>Consumo: ${formatNumber(job.sheetsEquivalent, 2)} lastre (${formatNumber(job.totalAreaCm2, 0)} cm²) · Acquisto utilizzato: ${formatEuro(job.matBuyTotal)} + rincaro ${job.markupPct}%</small>
         </td>
         <td class="num">${formatEuro(job.matSellTotal)}</td>
       </tr>
     `);
+
+    extrasList.forEach((ec) => {
+      rows.push(`
+        <tr>
+          <td>
+            <strong>Componente Extra: ${escapeHtml(ec.name)}</strong>
+            <br><small>${escapeHtml(ec.badge || '')} · Costo acquisto: ${formatEuro(ec.buyTotal)} + rincaro ${formatNumber(ec.markupPct || 0, 0)}%</small>
+          </td>
+          <td class="num">${formatEuro(ec.sellTotal)}</td>
+        </tr>
+      `);
+    });
 
     if (job.cutEnabled && job.cutTotalCost > 0) {
       rows.push(`
@@ -4317,7 +5072,19 @@
       `);
     }
 
-    if (job.assemblyEnabled && job.assemblyTotalCost > 0) {
+    if (phasesList.length > 0) {
+      phasesList.forEach((p, idx) => {
+        rows.push(`
+          <tr>
+            <td>
+              <strong>Fase ${idx + 1}: ${escapeHtml(p.name)}</strong>
+              <br><small>Tempo: ${formatMinutes(p.totalMinutes)} (${p.scope === 'per-piece' ? formatNumber(p.minutes, 1) + ' min/pz' : 'totale lotto'}) · Tariffa: ${formatEuro(p.rateHour)}/ora</small>
+            </td>
+            <td class="num">${formatEuro(p.cost)}</td>
+          </tr>
+        `);
+      });
+    } else if (job.assemblyEnabled && job.assemblyTotalCost > 0) {
       rows.push(`
         <tr>
           <td>
@@ -4330,13 +5097,15 @@
       `);
     }
 
+    const extrasBuySum = num(job.extrasBuyTotal, num(job.assemblyExtraCost, 0));
+
     sheet.innerHTML = `
       <div class="print-doc">
         <div class="print-contract-bar"><div class="bar-left"></div><div class="bar-right"></div></div>
         <div class="print-header">
           <div>
             <h1>${escapeHtml(shop)}</h1>
-            <div>SCHEDA PREVENTIVO INTERNO — PRODOTTI, SPESE &amp; RINCARO</div>
+            <div>SCHEDA PREVENTIVO INTERNO — PRODOTTI, FASI, SPESE &amp; RINCARO</div>
             ${state.settings.shopDetails ? `<small>${escapeHtml(state.settings.shopDetails)}</small>` : ''}
           </div>
           <div style="text-align:right">
@@ -4349,13 +5118,13 @@
         <div class="print-meta">
           <div><strong>Progetto:</strong> ${escapeHtml(job.jobName)}</div>
           <div><strong>Cliente:</strong> ${escapeHtml(job.client || '—')}${cli && cli.phone ? ' · ' + escapeHtml(cli.phone) : ''}</div>
-          <div><strong>Materiale:</strong> ${escapeHtml(job.materialLabel)}</div>
-          <div><strong>Tempo totale Laser:</strong> ${formatMinutes(job.totalLaserMinutes)}</div>
+          <div><strong>Supporto:</strong> ${escapeHtml(job.materialLabel)}</div>
+          <div><strong>Tempo Laser / Fasi:</strong> ${formatMinutes(job.totalLaserMinutes)} / ${formatMinutes(job.totalAssemblyMinutes)}</div>
         </div>
 
         <table class="print-table">
           <thead>
-            <tr><th>Descrizione prodotti &amp; lavorazioni (con rincaro)</th><th class="num">Importo</th></tr>
+            <tr><th>Descrizione prodotti, componenti extra &amp; fasi pianificate (con rincaro)</th><th class="num">Importo</th></tr>
           </thead>
           <tbody>${rows.join('')}</tbody>
         </table>
@@ -4374,9 +5143,9 @@
 
         <div class="print-internal-box">
           <strong>Riepilogo Spese e Margine Interno (non consegnare al cliente)</strong><br>
-          Acquisto materiale utilizzato: ${formatEuro(job.matBuyTotal)} ·
-          Costo vivo macchina CO2: ${formatEuro(job.machineRawCost)} ·
-          Accessori extra: ${formatEuro(job.assemblyExtraCost)}<br>
+          Acquisto supporto: ${formatEuro(job.matBuyTotal)} ·
+          Acquisto componenti extra: ${formatEuro(extrasBuySum)} ·
+          Costo vivo macchina CO2: ${formatEuro(job.machineRawCost)}<br>
           <strong>Totale spese: ${formatEuro(job.rawDirectCost)}</strong> —
           <strong>Totale dopo rincaro: ${formatEuro(calcTotal)}</strong> —
           <strong>Margine lordo reale: ${formatEuro(job.grossProfit)} (${formatNumber(job.marginPct, 1)}%)</strong>
@@ -4660,7 +5429,8 @@
       stockMovements: state.stockMovements,
       clients: state.clients,
       history: state.history,
-      contracts: state.contracts
+      contracts: state.contracts,
+      recipes: state.recipes
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -4686,6 +5456,7 @@
         if (Array.isArray(data.clients)) state.clients = data.clients;
         if (Array.isArray(data.history)) state.history = data.history.map(normalizeLoadedJob);
         if (Array.isArray(data.contracts)) state.contracts = data.contracts;
+        if (Array.isArray(data.recipes)) state.recipes = data.recipes;
 
         saveSettings();
         saveMaterials();
@@ -4693,8 +5464,10 @@
         saveClients();
         saveHistory();
         saveContracts();
+        saveRecipes();
         populateMaterialSelect();
         populateClientSelects();
+        populateRecipeSelect();
         applySelectedMaterialDefaults();
         fillSettingsForm();
         renderMaterialsCatalog();
@@ -4746,11 +5519,11 @@
     // Calculator live inputs
     const calcInputIds = [
       'job-name', 'job-client', 'job-qty', 'job-date', 'calc-deduct-whole-sheet',
+      'calc-cmat-name', 'calc-cmat-w', 'calc-cmat-h', 'calc-cmat-buy', 'calc-cmat-markup',
       'calc-piece-w', 'calc-piece-h', 'calc-waste-pct',
       'op-cut-enabled', 'cut-min', 'cut-sec', 'cut-rate', 'cut-notes',
       'op-engrave-enabled', 'engrave-min', 'engrave-sec', 'engrave-rate', 'engrave-notes',
       'setup-cost',
-      'op-assembly-enabled', 'assembly-min', 'assembly-rate', 'assembly-extra-cost', 'assembly-scope', 'assembly-notes',
       'calc-discount', 'calc-vat-enabled', 'calc-vat-rate', 'calc-notes', 'calc-custom-final-total'
     ];
     calcInputIds.forEach((id) => {
@@ -4759,6 +5532,122 @@
       el.addEventListener('input', recalculate);
       el.addEventListener('change', recalculate);
     });
+
+    // Supporto principale: Da Magazzino vs Materiale Occasionale
+    document.querySelectorAll('#mat-source-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMaterialSource(btn.dataset.matSource));
+    });
+
+    // Modelli / Ricette Prodotto
+    if ($('calc-recipe-select')) {
+      $('calc-recipe-select').addEventListener('change', (e) => {
+        if ($('btn-delete-recipe')) $('btn-delete-recipe').classList.toggle('hidden', !e.target.value);
+      });
+    }
+    if ($('btn-load-recipe')) {
+      $('btn-load-recipe').addEventListener('click', () => applyRecipeById($('calc-recipe-select')?.value));
+    }
+    if ($('btn-save-recipe')) {
+      $('btn-save-recipe').addEventListener('click', saveCurrentAsRecipe);
+    }
+    if ($('btn-delete-recipe')) {
+      $('btn-delete-recipe').addEventListener('click', deleteSelectedRecipe);
+    }
+
+    // Componenti Extra (Fogli A4/A3/Custom, Accessori a pezzo, Forfait)
+    if ($('btn-add-extra-sheet')) $('btn-add-extra-sheet').addEventListener('click', () => addExtraComponent('sheet'));
+    if ($('btn-add-extra-piece')) $('btn-add-extra-piece').addEventListener('click', () => addExtraComponent('per-piece'));
+    if ($('btn-add-extra-fixed')) $('btn-add-extra-fixed').addEventListener('click', () => addExtraComponent('fixed'));
+
+    if ($('extra-components-list')) {
+      $('extra-components-list').addEventListener('input', (e) => {
+        const inp = e.target.closest('[data-ec-field]');
+        if (!inp) return;
+        const card = inp.closest('.extra-comp-card');
+        if (!card) return;
+        const idx = parseInt(card.dataset.ecIdx, 10);
+        const comp = state.extraComponents[idx];
+        if (!comp) return;
+        const field = inp.dataset.ecField;
+        if (field === 'name' || field === 'manualSheets') {
+          comp[field] = inp.value;
+        } else if (field === 'sheetPreset') {
+          comp.sheetPreset = inp.value;
+          const preset = EXTRA_SHEET_PRESETS[inp.value];
+          if (preset && inp.value !== 'custom') {
+            comp.sheetW = preset.w;
+            comp.sheetH = preset.h;
+          }
+          renderExtraComponents();
+        } else {
+          comp[field] = num(inp.value, 0);
+        }
+        recalculate();
+      });
+      $('extra-components-list').addEventListener('change', (e) => {
+        const sel = e.target.closest('select[data-ec-field="sheetPreset"]');
+        if (!sel) return;
+        const card = sel.closest('.extra-comp-card');
+        if (!card) return;
+        const idx = parseInt(card.dataset.ecIdx, 10);
+        const comp = state.extraComponents[idx];
+        if (!comp) return;
+        comp.sheetPreset = sel.value;
+        const preset = EXTRA_SHEET_PRESETS[sel.value];
+        if (preset && sel.value !== 'custom') {
+          comp.sheetW = preset.w;
+          comp.sheetH = preset.h;
+        }
+        renderExtraComponents();
+        recalculate();
+      });
+      $('extra-components-list').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-ec-del]');
+        if (!del) return;
+        const idx = parseInt(del.dataset.ecDel, 10);
+        state.extraComponents.splice(idx, 1);
+        renderExtraComponents();
+        recalculate();
+      });
+    }
+
+    // Pianificazione Fasi di Lavoro
+    if ($('btn-add-work-phase')) {
+      $('btn-add-work-phase').addEventListener('click', () => addWorkPhase());
+    }
+    if ($('work-phases-list')) {
+      $('work-phases-list').addEventListener('input', (e) => {
+        const inp = e.target.closest('[data-wp-field]');
+        if (!inp) return;
+        const row = inp.closest('.work-phase-row');
+        if (!row) return;
+        const idx = parseInt(row.dataset.wpIdx, 10);
+        const phase = state.workPhases[idx];
+        if (!phase) return;
+        const field = inp.dataset.wpField;
+        phase[field] = (field === 'name' || field === 'scope') ? inp.value : num(inp.value, 0);
+        recalculate();
+      });
+      $('work-phases-list').addEventListener('change', (e) => {
+        const sel = e.target.closest('select[data-wp-field="scope"]');
+        if (!sel) return;
+        const row = sel.closest('.work-phase-row');
+        if (!row) return;
+        const idx = parseInt(row.dataset.wpIdx, 10);
+        if (state.workPhases[idx]) {
+          state.workPhases[idx].scope = sel.value;
+          recalculate();
+        }
+      });
+      $('work-phases-list').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-wp-del]');
+        if (!del) return;
+        const idx = parseInt(del.dataset.wpDel, 10);
+        state.workPhases.splice(idx, 1);
+        renderWorkPhases();
+        recalculate();
+      });
+    }
 
     if ($('btn-reset-custom-total')) {
       $('btn-reset-custom-total').addEventListener('click', () => {
@@ -5064,7 +5953,8 @@
       stockMovements: state.stockMovements,
       clients: state.clients,
       history: state.history,
-      contracts: state.contracts
+      contracts: state.contracts,
+      recipes: state.recipes
     };
   }
 
@@ -5080,6 +5970,7 @@
       if (Array.isArray(data.clients)) state.clients = data.clients;
       if (Array.isArray(data.history)) state.history = data.history.map(normalizeLoadedJob);
       if (Array.isArray(data.contracts)) state.contracts = data.contracts;
+      if (Array.isArray(data.recipes)) state.recipes = data.recipes;
 
       localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings));
       localStorage.setItem(STORAGE_KEYS.materials, JSON.stringify(state.materials));
@@ -5087,10 +5978,12 @@
       localStorage.setItem(STORAGE_KEYS.clients, JSON.stringify(state.clients));
       localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(state.history));
       localStorage.setItem(STORAGE_KEYS.contracts, JSON.stringify(state.contracts));
+      localStorage.setItem(STORAGE_KEYS.recipes, JSON.stringify(state.recipes));
 
       updateNavCounts();
       populateMaterialSelect($('calc-material-select').value);
       populateClientSelects();
+      populateRecipeSelect();
       recalculate();
       fillSettingsForm();
       renderMaterialsCatalog();
@@ -5108,11 +6001,13 @@
     loadStorage();
     updateNavCounts();
     $('job-date').value = todayISO();
-    $('assembly-rate').value = state.settings.defaultAssemblyRate;
     $('calc-vat-rate').value = state.settings.defaultVatRate;
 
     populateMaterialSelect();
     populateClientSelects();
+    populateRecipeSelect();
+    renderExtraComponents();
+    renderWorkPhases();
     bindEvents();
     applySelectedMaterialDefaults();
     openContractInEditor('new');

@@ -3263,3 +3263,292 @@ strong, .op-subtotal, .data-table td, .stat-card strong, .summary-card strong {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   Preventivi Complessi: Modelli/Ricette, Materiale Occasionale,
+   Componenti Extra (A4/A3/Custom) & Pianificazione Fasi
+   ========================================================= */
+
+.badge-extra {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.dot-extra {
+  background: #7e22ce;
+}
+
+.pill-extra {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.header-right-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Recipe / Modelli bar */
+.recipe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, #fff7ed 0%, #faf9f6 100%);
+  border: 1px solid #fed7aa;
+}
+
+.recipe-bar-left,
+.recipe-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recipe-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3412;
+  white-space: nowrap;
+}
+
+.recipe-bar select {
+  height: 32px;
+  font-size: 12.5px;
+  min-width: 240px;
+  max-width: 340px;
+}
+
+/* Materiale Occasionale (fuori magazzino) */
+.custom-mat-panel {
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: #fffbeb;
+  border: 1.5px dashed #f59e0b;
+}
+
+.custom-mat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.custom-mat-head strong {
+  font-size: 13px;
+  color: #92400e;
+}
+
+/* Extra Components (Step 3) */
+.extra-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.extra-components-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extra-comp-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid #7e22ce;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.extra-comp-card.ec-type-sheet {
+  border-left-color: #0284c7;
+}
+
+.extra-comp-card.ec-type-per-piece {
+  border-left-color: #7e22ce;
+}
+
+.extra-comp-card.ec-type-fixed {
+  border-left-color: #b4741a;
+}
+
+.ec-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ec-head-left,
+.ec-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ec-type-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+
+.ec-type-pill.pill-sheet {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.ec-type-pill.pill-piece {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.ec-type-pill.pill-fixed {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ec-fit-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+}
+
+.ec-fit-badge.is-warn {
+  background: var(--danger-soft);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: var(--danger);
+}
+
+.ec-cost-summary {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.ec-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.ec-field-name {
+  grid-column: span 2;
+}
+
+.btn-icon-del-sm {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+
+/* Work Phases Planner (Step 5) */
+.work-phases-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.work-phase-row {
+  display: grid;
+  grid-template-columns: 28px minmax(190px, 1.8fr) 88px 145px 86px 92px 28px;
+  gap: 9px;
+  align-items: end;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--assembly-color);
+  border-radius: var(--radius-md);
+}
+
+.wp-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--assembly-soft);
+  color: var(--assembly-color);
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+}
+
+.wp-summary {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+.wp-summary strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+/* Compact extra components breakdown inside Sticky Summary */
+.sum-mini-list {
+  margin: -4px 0 4px 12px;
+  padding: 6px 8px;
+  border-left: 2px solid #d8b4fe;
+  background: #faf5ff;
+  border-radius: 0 6px 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sum-mini-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.sum-mini-item small {
+  color: var(--ink-soft);
+}
+
+.sum-mini-item strong {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .work-phase-row {
+    grid-template-columns: 28px 1fr 1fr;
+  }
+  .ec-field-name {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 680px) {
+  .recipe-bar select {
+    min-width: 100%;
+    max-width: 100%;
+  }
+  .work-phase-row {
+    grid-template-columns: 1fr;
+  }
+}

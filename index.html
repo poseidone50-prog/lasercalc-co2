@@ -221,24 +221,40 @@
         <div class="calc-grid">
           <!-- Left Column: Input Sections -->
           <div class="calc-inputs">
-            <!-- Dati Lavoro e Cliente -->
+            <!-- Dati Lavoro, Cliente & Modelli / Ricette -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
                   <span class="step-badge">1</span>
                   <div>
-                    <h2>Dettagli Lavoro &amp; Cliente</h2>
-                    <p class="card-desc">Calcola il lavoro, poi fallo passare a Preventivo o direttamente in Commessa con scarico magazzino</p>
+                    <h2>Dettagli Lavoro, Cliente &amp; Modelli</h2>
+                    <p class="card-desc">Inserisci quantità e misure: ogni componente (fogli A4/A3, lastre 90×60, accessori e fasi) si ricalcola automaticamente</p>
                   </div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-calc" title="Pulisci campi">
                   Nuovo calcolo
                 </button>
               </div>
+
+              <!-- Barra Modelli / Ricette Prodotto riutilizzabili -->
+              <div class="recipe-bar">
+                <div class="recipe-bar-left">
+                  <span class="recipe-label">Modello / Ricetta:</span>
+                  <select id="calc-recipe-select" class="select-compact">
+                    <option value="">— Seleziona un modello salvato —</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-load-recipe" title="Applica il modello selezionato (poi cambia misure e quantità)">Carica</button>
+                </div>
+                <div class="recipe-bar-right">
+                  <button type="button" class="btn btn-outline-accent btn-sm" id="btn-save-recipe" title="Salva questa combinazione di materiali, componenti extra e fasi come modello riutilizzabile">★ Salva come Modello</button>
+                  <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btn-delete-recipe" title="Elimina il modello selezionato">Elimina</button>
+                </div>
+              </div>
+
               <div class="form-grid cols-3">
                 <div class="field span-2">
                   <label for="job-name">Nome lavorazione / Progetto</label>
-                  <input type="text" id="job-name" placeholder="Es. Portachiavi incisi, Scatola ad incastro, Targhetta...">
+                  <input type="text" id="job-name" placeholder="Es. Magneti PVC + Plex, Portachiavi incisi, Targhetta...">
                 </div>
                 <div class="field">
                   <label for="job-qty">Quantità pezzi</label>
@@ -265,28 +281,71 @@
               </div>
             </div>
 
-            <!-- Materiale & Ingombro 90x60 -->
+            <!-- Supporto Principale Laser & Ingombro 90x60 -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
                   <span class="step-badge badge-material">2</span>
                   <div>
-                    <h2>Materiale &amp; Ingombro (Piano 90 × 60 cm)</h2>
-                    <p class="card-desc">Seleziona il materiale (prezzi, rincari e tariffe vengono presi in automatico) e imposta le misure del pezzo</p>
+                    <h2>Supporto Principale Laser &amp; Ingombro (90 × 60 cm)</h2>
+                    <p class="card-desc">Usa un materiale dal Magazzino oppure un materiale occasionale fuori magazzino con prezzo d'acquisto e rincaro</p>
                   </div>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-add-material">
-                  + Nuovo materiale
-                </button>
+                <div class="header-right-group">
+                  <div class="segmented" id="mat-source-switch" role="group" aria-label="Origine materiale principale">
+                    <button type="button" class="seg-btn active" data-mat-source="stock">Da Magazzino</button>
+                    <button type="button" class="seg-btn" data-mat-source="custom">Materiale Occasionale</button>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-add-material">
+                    + In Magazzino
+                  </button>
+                </div>
               </div>
 
               <div class="form-grid cols-3">
-                <div class="field span-3">
+                <!-- Selettore da Magazzino -->
+                <div class="field span-3" id="calc-stock-mat-box">
                   <label for="calc-material-select">Seleziona materiale dal magazzino</label>
                   <select id="calc-material-select"></select>
                   <div class="stock-inline-bar" id="calc-stock-status">
                     <span>Giacenza: <strong id="calc-mat-stock-val">0 fogli</strong></span>
                     <span id="calc-mat-stock-after">Dopo scarico: <strong>0 fogli</strong></span>
+                  </div>
+                </div>
+
+                <!-- Materiale Occasionale (fuori magazzino) -->
+                <div class="span-3 custom-mat-panel hidden" id="calc-custom-mat-panel">
+                  <div class="custom-mat-head">
+                    <strong>Materiale Occasionale (non presente in magazzino)</strong>
+                    <span class="row-sub">Non scarica dal magazzino · Inserisci dettagli, prezzo d'acquisto e rincaro</span>
+                  </div>
+                  <div class="form-grid cols-3">
+                    <div class="field span-3">
+                      <label for="calc-cmat-name">Nome / Descrizione materiale occasionale</label>
+                      <input type="text" id="calc-cmat-name" placeholder="Es. Plexiglass Specchio Oro 3 mm, Legno Noce 5 mm...">
+                    </div>
+                    <div class="field">
+                      <label for="calc-cmat-w">Larghezza lastra (cm)</label>
+                      <input type="number" id="calc-cmat-w" min="1" step="0.5" value="90">
+                    </div>
+                    <div class="field">
+                      <label for="calc-cmat-h">Altezza lastra (cm)</label>
+                      <input type="number" id="calc-cmat-h" min="1" step="0.5" value="60">
+                    </div>
+                    <div class="field">
+                      <label for="calc-cmat-buy">Prezzo acquisto lastra (€)</label>
+                      <div class="input-suffix">
+                        <input type="number" id="calc-cmat-buy" min="0" step="0.01" value="10">
+                        <span>€</span>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="calc-cmat-markup">Rincaro materiale (%)</label>
+                      <div class="input-suffix">
+                        <input type="number" id="calc-cmat-markup" min="0" step="1" value="60">
+                        <span>%</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -326,8 +385,8 @@
                 </div>
               </div>
 
-              <!-- Barra Scarico Foglio Intero -->
-              <div class="whole-sheet-bar">
+              <!-- Barra Scarico Foglio Intero (solo per materiali da magazzino) -->
+              <div class="whole-sheet-bar" id="calc-whole-sheet-bar">
                 <label class="checkbox-inline">
                   <input type="checkbox" id="calc-deduct-whole-sheet">
                   <span>Scarica foglio intero in Commessa <small class="muted" id="calc-whole-sheet-hint">(1 foglio intero)</small></span>
@@ -338,11 +397,40 @@
               </div>
             </div>
 
-            <!-- Lavorazione Laser: Taglio e Incisione -->
+            <!-- Step 3: Materiali & Componenti Extra (PVC A4/A3/Custom, Magneti, Accessori) -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
-                  <span class="step-badge badge-laser">3</span>
+                  <span class="step-badge badge-extra">3</span>
+                  <div>
+                    <h2>Materiali &amp; Componenti Extra (Stampe, PVC, Magneti, Minuteria)</h2>
+                    <p class="card-desc">Aggiungi materiali usati una volta tanto con prezzo iniziale e rincaro %. I fogli A4/A3/Custom si calcolano in automatico sulle misure del pezzo!</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="extra-add-bar">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-extra-sheet">+ Foglio / Stampa (A4 · A3 · Custom)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-extra-piece">+ Accessorio a Pezzo (× Q.tà)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-extra-fixed">+ Forfait / Voce Fissa</button>
+              </div>
+
+              <div id="extra-components-list" class="extra-components-list"></div>
+              <div id="extra-components-empty" class="empty-inline">
+                Nessun componente extra aggiunto. Usa i tasti qui sopra per inserire <strong>fogli PVC stampati (A4/A3/Personalizzato)</strong>, <strong>magneti/calamite a pezzo</strong>, biadesivo, anellini o stampe esterne.
+              </div>
+
+              <div class="inline-metrics hidden" id="extra-components-totals">
+                <span>Totale Spese Extra (acquisto): <strong id="extra-buy-subtotal">€ 0,00</strong></span>
+                <span>Totale Extra con Rincaro: <strong id="extra-sell-subtotal" class="text-accent">€ 0,00</strong></span>
+              </div>
+            </div>
+
+            <!-- Step 4: Lavorazione Laser: Taglio e Incisione -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <span class="step-badge badge-laser">4</span>
                   <div>
                     <h2>Lavorazione Laser CO2</h2>
                     <p class="card-desc">Tempi separati per taglio e incisione (inseribili per singolo pezzo o per intero lotto)</p>
@@ -443,69 +531,35 @@
               </div>
             </div>
 
-            <!-- Montaggio e Lavorazioni Extra -->
+            <!-- Step 5: Pianificazione Fasi di Lavoro & Montaggio -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
-                  <span class="step-badge badge-assembly">4</span>
+                  <span class="step-badge badge-assembly">5</span>
                   <div>
-                    <h2>Montaggio, Finitura &amp; Extra</h2>
-                    <p class="card-desc">Incollaggio, carteggiatura, assemblaggio, verniciatura, minuteria o confezione</p>
+                    <h2>Pianificazione Fasi di Lavoro &amp; Montaggio</h2>
+                    <p class="card-desc">Elenca in ordine tutte le lavorazioni manuali (es. stampa PVC, incollaggio su lastra, applicazione magnete, confezione)</p>
                   </div>
                 </div>
-                <label class="switch-label">
-                  <input type="checkbox" id="op-assembly-enabled">
-                  <span>Includi montaggio</span>
-                </label>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-work-phase">+ Aggiungi Fase</button>
               </div>
 
-              <div id="op-assembly-body" class="hidden">
-                <div class="form-grid cols-3">
-                  <div class="field">
-                    <label for="assembly-min">Tempo montaggio (minuti)</label>
-                    <input type="number" id="assembly-min" min="0" step="1" value="15">
-                    <small class="hint" id="assembly-scope-hint">Calcolato per pezzo</small>
-                  </div>
-                  <div class="field">
-                    <label for="assembly-rate">Tariffa oraria (€/ora)</label>
-                    <div class="input-suffix">
-                      <input type="number" id="assembly-rate" min="0" step="1" value="25">
-                      <span>€/h</span>
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label for="assembly-extra-cost">Accessori / Colla / Finitura (€)</label>
-                    <div class="input-suffix">
-                      <input type="number" id="assembly-extra-cost" min="0" step="0.10" value="0">
-                      <span>€</span>
-                    </div>
-                    <small class="hint">Es. colla, anellini, vernice (totale)</small>
-                  </div>
-                </div>
-                <div class="form-grid cols-2 mt-sm">
-                  <div class="field">
-                    <label for="assembly-scope">Ambito tempo montaggio</label>
-                    <select id="assembly-scope">
-                      <option value="per-piece">Per singolo pezzo</option>
-                      <option value="total">Totale intero lavoro</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="assembly-notes">Descrizione montaggio / finitura</label>
-                    <input type="text" id="assembly-notes" placeholder="Es. Carteggiatura, incollaggio vinilico, applicazione gancio">
-                  </div>
-                </div>
+              <div id="work-phases-list" class="work-phases-list"></div>
+              <div id="work-phases-empty" class="empty-inline">
+                Nessuna fase manuale inserita. Premi <strong>+ Aggiungi Fase</strong> per pianificare stampa, incollaggio, assemblaggio o finitura con i relativi tempi e costi.
               </div>
-              <div id="op-assembly-placeholder" class="empty-inline">
-                Attiva <strong>Includi montaggio</strong> se il lavoro richiede assemblaggio, incollaggio, verniciatura o accessori extra.
+
+              <div class="inline-metrics hidden" id="work-phases-totals">
+                <span>Tempo totale fasi manuali: <strong id="phases-time-subtotal">0m 0s</strong></span>
+                <span>Totale manodopera / fasi: <strong id="phases-cost-subtotal" style="color:var(--assembly-color)">€ 0,00</strong></span>
               </div>
             </div>
 
-            <!-- Sconto, IVA e Note -->
+            <!-- Step 6: Sconto, IVA e Note -->
             <div class="card">
               <div class="card-header">
                 <div class="card-title-group">
-                  <span class="step-badge badge-neutral">5</span>
+                  <span class="step-badge badge-neutral">6</span>
                   <div>
                     <h2>Sconto, IVA e Note</h2>
                     <p class="card-desc">Aggiustamenti finali sul preventivo</p>
@@ -556,6 +610,10 @@
               <!-- Dati Prodotto & Prezzo Acquisto -->
               <div class="product-cost-card" id="sum-product-info">
                 <div class="pcc-row">
+                  <span>Origine supporto</span>
+                  <strong id="sum-prod-source">Magazzino</strong>
+                </div>
+                <div class="pcc-row">
                   <span>Foglio / Formato</span>
                   <strong id="sum-prod-format">90 × 60 cm</strong>
                 </div>
@@ -564,7 +622,7 @@
                   <strong id="sum-prod-buy">€ 0,00 / foglio</strong>
                 </div>
                 <div class="pcc-row">
-                  <span>Rincaro materiale</span>
+                  <span>Rincaro supporto</span>
                   <strong id="sum-prod-markup">+0%</strong>
                 </div>
                 <div class="pcc-row">
@@ -576,10 +634,18 @@
               <div class="summary-breakdown">
                 <div class="sum-row">
                   <div>
-                    <span class="sum-label">Materiale <span class="sum-sub" id="sum-mat-detail">(acquisto + rincaro)</span></span>
+                    <span class="sum-label">Supporto Laser <span class="sum-sub" id="sum-mat-detail">(acquisto + rincaro)</span></span>
                   </div>
                   <strong id="sum-mat-price">€ 0,00</strong>
                 </div>
+
+                <div class="sum-row hidden" id="sum-row-extras">
+                  <div>
+                    <span class="sum-label"><span class="dot-inline dot-extra"></span>Componenti Extra <span class="sum-sub" id="sum-extras-detail">(0 voci)</span></span>
+                  </div>
+                  <strong id="sum-extras-price">€ 0,00</strong>
+                </div>
+                <div id="sum-extras-mini-list" class="sum-mini-list hidden"></div>
 
                 <div class="sum-row">
                   <div>
@@ -604,7 +670,7 @@
 
                 <div class="sum-row" id="sum-row-assembly">
                   <div>
-                    <span class="sum-label"><span class="dot-inline dot-assembly"></span>Montaggio &amp; Extra <span class="sum-sub" id="sum-assembly-time"></span></span>
+                    <span class="sum-label"><span class="dot-inline dot-assembly"></span>Fasi Lavoro / Montaggio <span class="sum-sub" id="sum-assembly-time"></span></span>
                   </div>
                   <strong id="sum-assembly-price">€ 0,00</strong>
                 </div>
